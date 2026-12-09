@@ -3,7 +3,8 @@ import { DepartmentSchema, RoleSchema } from '../types/enums';
 
 export const UserSchema = z.object({
   id: z.string(),
-  email: z.string().email(),
+  rollNumber: z.string().min(2),
+  email: z.string().email().optional(),
   name: z.string().min(2),
   role: RoleSchema,
   department: DepartmentSchema,
@@ -15,11 +16,24 @@ export const UserSchema = z.object({
 export type User = z.infer<typeof UserSchema>;
 
 export const LoginRequestSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(4),
+  rollNumber: z.string().min(2, 'Roll No is required'),
+  password: z.string().min(4, 'Password is required'),
 });
 
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;
+
+export const RegisterRequestSchema = z.object({
+  rollNumber: z.string().min(2).max(32),
+  password: z.string().min(4).max(128),
+  name: z.string().min(2).max(100),
+  role: RoleSchema.default('STUDENT'),
+  department: DepartmentSchema,
+  registerNumber: z.string().max(32).optional(),
+  employeeId: z.string().max(32).optional(),
+  email: z.string().email().optional(),
+});
+
+export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;
 
 export const AuthResponseSchema = z.object({
   token: z.string(),
@@ -27,11 +41,3 @@ export const AuthResponseSchema = z.object({
 });
 
 export type AuthResponse = z.infer<typeof AuthResponseSchema>;
-
-export interface DemoAccountInfo {
-  email: string;
-  password: string;
-  role: z.infer<typeof RoleSchema>;
-  department: z.infer<typeof DepartmentSchema>;
-  name: string;
-}

@@ -5,7 +5,7 @@ This repository is an npm-workspaces TypeScript monorepo for an unofficial colle
 ## 1. Monorepo Architecture
 - `packages/shared` (`@jit-campus/shared`): Canonical TypeScript types, Zod validation schemas, API response envelopes, geo-fence math (`12.8732° N, 79.9462° E`, `300m` radius), and attendance margin utilities. **Zero framework runtime dependencies** (only `zod`).
 - `apps/server` (`@jit-campus/server`): Node.js + Express + TypeScript backend API under `/api/v1/...` with JWT authentication and RBAC (`ADMIN`, `HOD`, `FACULTY`, `STUDENT`).
-- `apps/web-plugin` (`@jit-campus/web-plugin`): React + Vite + TypeScript embeddable widget compiled in IIFE library mode (`jit-campus-widget.js`) inside a closed/open **Shadow DOM** + Manifest V3 Chrome Extension (`manifest.json`) targeting `https://www.jeppiaarinstitute.org/`.
+- `apps/web-plugin` (`@jit-campus/web-plugin`): React + Vite + TypeScript embeddable widget compiled in IIFE library mode (`jit-campus-widget.js`) inside a closed/open **Shadow DOM** + Manifest V3 Chrome Extension (`manifest.json`) targeting `https://*.jeppiaarinstitute.org/*` and `https://*.jitsriperumbudur.org/studentlogin/*`.
 - `apps/mobile` (`@jit-campus/mobile`): Expo (React Native + Expo Router + TypeScript) mobile app configured for npm workspaces with `expo-secure-store` JWT persistence.
 
 ## 2. Engineering Rules & Conventions
@@ -16,7 +16,7 @@ This repository is an npm-workspaces TypeScript monorepo for an unofficial colle
 
 2. **Pluggable Adapter Pattern (`ICollegeDataAdapter`):**
    - Legacy college portal data (Attendance, CIA performance, SEA performance, Exam applications, Student profile) MUST ONLY be accessed through `apps/server/src/adapters/CollegeDataAdapter.ts` (`ICollegeDataAdapter`).
-   - Route handlers and services must depend on the `ICollegeDataAdapter` interface, never on `MockBridgeAdapter` concrete internals.
+   - Route handlers and services must depend on the `ICollegeDataAdapter` interface, never on `LivePortalBridgeAdapter` concrete internals.
    - Future `OfficialApiAdapter` or `FullStackDbAdapter` implementations must implement `ICollegeDataAdapter` without altering `/api/v1/bridge/*` response contracts or frontend clients.
 
 3. **Core Zoho-Style Data Layer Separation:**
@@ -29,7 +29,7 @@ This repository is an npm-workspaces TypeScript monorepo for an unofficial colle
    - Compiled output must produce a self-contained IIFE bundle (`dist/jit-campus-widget.js`) alongside `dist/manifest.json` so it can be loaded directly as an unpacked Manifest V3 Chrome Extension.
 
 5. **Security & RBAC:**
-   - Every `/api/v1/*` route (except `/api/v1/auth/login`, `/api/v1/auth/demo-accounts`, and `/api/v1/health`) must require `authenticateJWT` middleware.
+   - Every `/api/v1/*` route (except `/api/v1/auth/login`, `/api/v1/auth/register`, and `/api/v1/health`) must require `authenticateJWT` middleware.
    - Mutating approval/admin routes must enforce `requireRole(...)` checks.
 
 ## 3. Verification & Build Commands

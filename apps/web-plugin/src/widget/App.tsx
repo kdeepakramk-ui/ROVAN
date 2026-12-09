@@ -5,37 +5,40 @@ import {
   CalendarCheck,
   LifeBuoy,
   LogOut,
+  RefreshCw,
   Sparkles,
   X,
 } from 'lucide-react';
-import { DemoAccountInfo, User } from '@jit-campus/shared';
+import { DEPARTMENTS, Department, Role, User } from '@jit-campus/shared';
 import { WidgetApiClient } from './api';
 import { AttendanceMarginTab } from './components/AttendanceMarginTab';
 import { CircularsTab } from './components/CircularsTab';
 import { HelpDeskTab } from './components/HelpDeskTab';
 import { LeaveOdTab } from './components/LeaveOdTab';
+import { collectPortalDataFromDom } from './portalCollector';
 
 type TabKey = 'CIRCULARS' | 'LEAVE_OD' | 'HELPDESK' | 'MARGIN';
+type AuthMode = 'LOGIN' | 'REGISTER';
 
 export const App: React.FC = () => {
   const api = useMemo(() => new WidgetApiClient(), []);
   const [open, setOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<TabKey>('CIRCULARS');
+  const [authMode, setAuthMode] = useState<AuthMode>('LOGIN');
   const [user, setUser] = useState<User | null>(null);
-  const [demoAccounts, setDemoAccounts] = useState<DemoAccountInfo[]>([]);
-  const [email, setEmail] = useState('aravind.it@jeppiaarinstitute.org');
-  const [password, setPassword] = useState('jit@2026');
+
+  const [rollNumber, setRollNumber] = useState('');
+  const [password, setPassword] = useState('');
+  const [name, setName] = useState('');
+  const [department, setDepartment] = useState<Department>('IT');
+  const [role, setRole] = useState<Role>('STUDENT');
+
   const [authError, setAuthError] = useState<string | null>(null);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [loadingAuth, setLoadingAuth] = useState(false);
+  const [syncVersion, setSyncVersion] = useState(0);
 
   useEffect(() => {
-    api
-      .getDemoAccounts()
-      .then(setDemoAccounts)
-      .catch(() => {
-        // Server may be offline during isolated static render
-      });
-
     if (api.getToken()) {
       api
         .getMe()
@@ -47,13 +50,15 @@ export const App: React.FC = () => {
     }
   }, [api]);
 
-  const handleLogin = async (loginEmail: string, loginPass: string) => {
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
     setLoadingAuth(true);
     setAuthError(null);
     try {
-      const auth = await api.login(loginEmail, loginPass);
+      const auth = await api.login(rollNumber, password);
       api.setToken(auth.token);
       setUser(auth.user);
+      setPassword('');
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Login failed');
     } finally {
@@ -61,9 +66,56 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoadingAuth(true);
+    setAuthError(null);
+    try {
+      const auth = await api.register({
+        rollNumber,
+        password,
+        name,
+        department,
+        role,
+      });
+      api.setToken(auth.token);
+      setUser(auth.user);
+      setPassword('');
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Registration failed');
+    } finally {
+      setLoadingAuth(false);
+    }
+  };
+
+  const handleSyncFromPortal = async () => {
+    if (!user) return;
+    setSyncMessage(null);
+    setAuthError(null);
+    try {
+      const collected = collectPortalDataFromDom(user);
+      if (collected.isLoginPage) {
+        setSyncMessage(
+          'Portal login form detected. Sign in on jitsriperumbudur.org first, then click Sync.'
+        );
+        return;
+      }
+      const res = await api.syncPortalData(collected.payload);
+      setSyncVersion((v) => v + 1);
+      setSyncMessage(
+        collected.foundSubjects > 0
+          ? `Synced ${collected.foundSubjects} subject(s) from ${collected.host}.`
+          : `Synced profile from ${collected.host} (${res.syncedModules.join(', ')}).`
+      );
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Portal sync failed');
+    }
+  };
+
   const handleLogout = () => {
     api.setToken(null);
     setUser(null);
+    setSyncMessage(null);
   };
 
   return (
@@ -73,10 +125,10 @@ export const App: React.FC = () => {
           type="button"
           className="jit-launcher"
           onClick={() => setOpen(true)}
-          aria-label="Open JIT Campus Suite"
+          aria-label="Open JIT Campus+"
         >
           <Sparkles size={16} />
-          <span>JIT Campus Suite</span>
+          <span>JIT Campus+</span>
         </button>
       )}
 
@@ -87,12 +139,12 @@ export const App: React.FC = () => {
             if (e.target === e.currentTarget) setOpen(false);
           }}
         >
-          <aside className="jit-drawer" aria-label="JIT Campus Suite Drawer">
+          <aside className="jit-drawer" aria-label="JIT Campus+ Drawer">
             <header className="jit-header">
               <div>
-                <h2 className="jit-header-title">JIT Campus Suite</h2>
+                <h2 className="jit-header-title">JIT Campus+</h2>
                 <p className="jit-header-sub">
-                  Jeppiaar Institute of Technology • Zoho-Style Overlay
+                  Jeppiaar Institute of Technology • Live Portal Companion
                 </p>
               </div>
               <button
@@ -109,60 +161,118 @@ export const App: React.FC = () => {
               <div className="jit-body">
                 {authError && <div className="jit-error">{authError}</div>}
 
-                <form
-                  className="jit-card jit-form"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void handleLogin(email, password);
-                  }}
-                >
-                  <h3>Sign In to JIT Suite</h3>
-                  <input
-                    type="email"
-                    className="jit-input"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Official @jeppiaarinstitute.org email"
-                    required
-                  />
-                  <input
-                    type="password"
-                    className="jit-input"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Password"
-                    required
-                  />
+                <div className="jit-chips">
                   <button
-                    type="submit"
-                    className="jit-btn jit-btn-primary"
-                    disabled={loadingAuth}
+                    type="button"
+                    className={`jit-chip ${authMode === 'LOGIN' ? 'active' : ''}`}
+                    onClick={() => {
+                      setAuthMode('LOGIN');
+                      setAuthError(null);
+                    }}
                   >
-                    {loadingAuth ? 'Signing in...' : 'Sign In'}
+                    Sign In
                   </button>
-                </form>
+                  <button
+                    type="button"
+                    className={`jit-chip ${authMode === 'REGISTER' ? 'active' : ''}`}
+                    onClick={() => {
+                      setAuthMode('REGISTER');
+                      setAuthError(null);
+                    }}
+                  >
+                    Create Account
+                  </button>
+                </div>
 
-                {demoAccounts.length > 0 && (
-                  <div className="jit-card jit-form">
-                    <h3>Quick Demo Switcher (jit@2026)</h3>
+                {authMode === 'LOGIN' ? (
+                  <form className="jit-card jit-form" onSubmit={handleLogin}>
+                    <h3>Sign In with Roll No</h3>
                     <div className="jit-muted">
-                      Test Student, Faculty, HOD, and Admin RBAC workflows instantly:
+                      Enter your JIT Roll No and password to connect and sync real data from{' '}
+                      <code>jitsriperumbudur.org/studentlogin/</code>.
                     </div>
-                    {demoAccounts.map((acc) => (
-                      <button
-                        key={acc.email}
-                        type="button"
-                        className="jit-btn jit-btn-secondary"
-                        style={{ justifyContent: 'space-between' }}
-                        onClick={() => handleLogin(acc.email, acc.password)}
+                    <input
+                      type="text"
+                      className="jit-input"
+                      value={rollNumber}
+                      onChange={(e) => setRollNumber(e.target.value)}
+                      placeholder="Roll No (e.g. 22IT014)"
+                      required
+                    />
+                    <input
+                      type="password"
+                      className="jit-input"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Password"
+                      required
+                    />
+                    <button
+                      type="submit"
+                      className="jit-btn jit-btn-primary"
+                      disabled={loadingAuth}
+                    >
+                      {loadingAuth ? 'Signing in...' : 'Sign In'}
+                    </button>
+                  </form>
+                ) : (
+                  <form className="jit-card jit-form" onSubmit={handleRegister}>
+                    <h3>Create Account</h3>
+                    <input
+                      type="text"
+                      className="jit-input"
+                      value={rollNumber}
+                      onChange={(e) => setRollNumber(e.target.value)}
+                      placeholder="Roll No / Employee ID"
+                      required
+                    />
+                    <input
+                      type="text"
+                      className="jit-input"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Full Name"
+                      required
+                    />
+                    <div className="jit-row">
+                      <select
+                        className="jit-select"
+                        value={department}
+                        onChange={(e) => setDepartment(e.target.value as Department)}
                       >
-                        <span>
-                          {acc.name} ({acc.department})
-                        </span>
-                        <span className="jit-role-pill">{acc.role}</span>
-                      </button>
-                    ))}
-                  </div>
+                        {DEPARTMENTS.map((d) => (
+                          <option key={d} value={d}>
+                            {d}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        className="jit-select"
+                        value={role}
+                        onChange={(e) => setRole(e.target.value as Role)}
+                      >
+                        <option value="STUDENT">STUDENT</option>
+                        <option value="FACULTY">FACULTY</option>
+                        <option value="HOD">HOD</option>
+                        <option value="ADMIN">ADMIN</option>
+                      </select>
+                    </div>
+                    <input
+                      type="password"
+                      className="jit-input"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Password (min 4 chars)"
+                      required
+                    />
+                    <button
+                      type="submit"
+                      className="jit-btn jit-btn-primary"
+                      disabled={loadingAuth}
+                    >
+                      {loadingAuth ? 'Creating...' : 'Create Account'}
+                    </button>
+                  </form>
                 )}
               </div>
             ) : (
@@ -171,10 +281,20 @@ export const App: React.FC = () => {
                   <div>
                     <div style={{ fontWeight: 700 }}>{user.name}</div>
                     <div className="jit-muted">
-                      {user.department} • {user.registerNumber ?? user.employeeId ?? user.email}
+                      {user.department} • {user.rollNumber}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="jit-btn jit-btn-secondary"
+                      style={{ padding: '4px 8px' }}
+                      onClick={handleSyncFromPortal}
+                      title="Collect real data from current JIT portal tab"
+                    >
+                      <RefreshCw size={12} />
+                      <span>Sync Portal</span>
+                    </button>
                     <span className="jit-role-pill">{user.role}</span>
                     <button
                       type="button"
@@ -187,6 +307,12 @@ export const App: React.FC = () => {
                     </button>
                   </div>
                 </div>
+
+                {syncMessage && (
+                  <div className="jit-success" style={{ margin: '8px 16px 0' }}>
+                    {syncMessage}
+                  </div>
+                )}
 
                 <nav className="jit-tabs" aria-label="Widget navigation">
                   <button
@@ -229,7 +355,9 @@ export const App: React.FC = () => {
                   )}
                   {activeTab === 'LEAVE_OD' && <LeaveOdTab api={api} user={user} />}
                   {activeTab === 'HELPDESK' && <HelpDeskTab api={api} />}
-                  {activeTab === 'MARGIN' && <AttendanceMarginTab api={api} />}
+                  {activeTab === 'MARGIN' && (
+                    <AttendanceMarginTab key={syncVersion} api={api} />
+                  )}
                 </div>
               </>
             )}

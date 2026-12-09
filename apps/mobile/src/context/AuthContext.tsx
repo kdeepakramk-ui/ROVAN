@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { User } from '@jit-campus/shared';
+import { RegisterRequest, User } from '@jit-campus/shared';
 import {
   clearStoredJwt,
   getStoredJwt,
@@ -10,7 +10,8 @@ import {
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
-  signIn: (email: string, password: string) => Promise<void>;
+  signIn: (rollNumber: string, password: string) => Promise<void>;
+  register: (input: RegisterRequest) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -42,8 +43,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const auth = await mobileApi.login(email, password);
+  const signIn = useCallback(async (rollNumber: string, password: string) => {
+    const auth = await mobileApi.login(rollNumber, password);
+    await saveStoredJwt(auth.token);
+    setUser(auth.user);
+  }, []);
+
+  const register = useCallback(async (input: RegisterRequest) => {
+    const auth = await mobileApi.register(input);
     await saveStoredJwt(auth.token);
     setUser(auth.user);
   }, []);
@@ -54,7 +61,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, signIn, signOut }}>
+    <AuthContext.Provider value={{ user, loading, signIn, register, signOut }}>
       {children}
     </AuthContext.Provider>
   );

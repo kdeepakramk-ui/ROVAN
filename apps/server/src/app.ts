@@ -1,7 +1,7 @@
 import cors from 'cors';
 import express, { Express } from 'express';
 import helmet from 'helmet';
-import { ICollegeDataAdapter, MockBridgeAdapter } from './adapters/CollegeDataAdapter';
+import { ICollegeDataAdapter, LivePortalBridgeAdapter } from './adapters/CollegeDataAdapter';
 import { env } from './config/env';
 import { errorHandler } from './middleware/error.middleware';
 import { createRepositories, RepositoryContainer } from './repositories';
@@ -15,7 +15,14 @@ export interface AppDependencies {
 export function createApp(deps: AppDependencies = {}): Express {
   const app = express();
   const repos = deps.repos ?? createRepositories();
-  const collegeAdapter = deps.collegeAdapter ?? new MockBridgeAdapter();
+  const collegeAdapter =
+    deps.collegeAdapter ??
+    new LivePortalBridgeAdapter(async (userId) => {
+      const stored = await repos.users.findById(userId);
+      if (!stored) return null;
+      const { passwordHash: _pw, ...user } = stored;
+      return user;
+    });
 
   app.use(helmet());
   app.use(

@@ -8,7 +8,8 @@ export interface AuthenticatedUser extends User {}
 
 export interface JwtPayload {
   sub: string;
-  email: string;
+  rollNumber: string;
+  email?: string;
   name: string;
   role: Role;
   department: Department;
@@ -27,6 +28,7 @@ declare global {
 export function signAuthToken(user: User): string {
   const payload: JwtPayload = {
     sub: user.id,
+    rollNumber: user.rollNumber,
     email: user.email,
     name: user.name,
     role: user.role,
@@ -52,6 +54,7 @@ export function authenticateJWT(req: Request, _res: Response, next: NextFunction
     const decoded = jwt.verify(token, env.jwtSecret) as JwtPayload;
     req.user = {
       id: decoded.sub,
+      rollNumber: decoded.rollNumber,
       email: decoded.email,
       name: decoded.name,
       role: decoded.role,

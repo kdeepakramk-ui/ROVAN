@@ -1,6 +1,8 @@
 import { Request, Router } from 'express';
+import { PortalSyncPayloadSchema } from '@jit-campus/shared';
 import { ICollegeDataAdapter } from '../../adapters/CollegeDataAdapter';
 import { authenticateJWT } from '../../middleware/auth.middleware';
+import { validateBody } from '../../middleware/validate.middleware';
 import { AppError } from '../../utils/errors';
 
 function resolveTargetUserId(req: Request): string {
@@ -84,6 +86,26 @@ export function createBridgeRouter(adapter: ICollegeDataAdapter): Router {
       res.json({
         success: true,
         data,
+        meta: { timestamp: new Date().toISOString() },
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/sync', validateBody(PortalSyncPayloadSchema), async (req, res, next) => {
+    try {
+      if (!adapter.syncFromPortal) {
+        throw new AppError(
+          501,
+          'SYNC_NOT_SUPPORTED',
+          'Active college adapter does not support client-side portal sync'
+        );
+      }
+      const result = await adapter.syncFromPortal(req.user!, req.body);
+      res.json({
+        success: true,
+        data: result,
         meta: { timestamp: new Date().toISOString() },
       });
     } catch (err) {

@@ -1,28 +1,83 @@
+import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
+import { createMemoryRepositories } from '../src/repositories/memory/MemoryRepositories';
 
-async function loginAs(
+const TEST_HASH = bcrypt.hashSync('test-pass-123', 6);
+
+function createTestApp() {
+  const repos = createMemoryRepositories({
+    users: [
+      {
+        id: 'usr-student-it',
+        rollNumber: '22IT014',
+        passwordHash: TEST_HASH,
+        name: 'IT Student',
+        role: 'STUDENT',
+        department: 'IT',
+      },
+      {
+        id: 'usr-hod-it',
+        rollNumber: 'HODIT01',
+        passwordHash: TEST_HASH,
+        name: 'IT HOD',
+        role: 'HOD',
+        department: 'IT',
+      },
+      {
+        id: 'usr-hod-cse',
+        rollNumber: 'HODCSE01',
+        passwordHash: TEST_HASH,
+        name: 'CSE HOD',
+        role: 'HOD',
+        department: 'CSE',
+      },
+      {
+        id: 'usr-admin',
+        rollNumber: 'ADMIN01',
+        passwordHash: TEST_HASH,
+        name: 'Campus Admin',
+        role: 'ADMIN',
+        department: 'S&H',
+      },
+    ],
+  });
+  return createApp({ repos });
+}
+
+async function loginWithRollNo(
   app: ReturnType<typeof createApp>,
-  email: string
+  rollNumber: string
 ): Promise<string> {
   const res = await request(app).post('/api/v1/auth/login').send({
-    email,
-    password: 'jit@2026',
+    rollNumber,
+    password: 'test-pass-123',
   });
   expect(res.status).toBe(200);
   return res.body.data.token as string;
 }
 
-describe('JWT Authentication & RBAC Integration Routes', () => {
-  it('rejects unauthenticated requests with 401 and invalid login with 401', async () => {
-    const app = createApp();
+describe('Roll No JWT Authentication & RBAC Integration Routes', () => {
+  it('supports clean user registration and Roll No login while rejecting invalid credentials', async () => {
+    const app = createTestApp();
 
     const unauth = await request(app).get('/api/v1/leaves');
     expect(unauth.status).toBe(401);
 
+    const registerRes = await request(app).post('/api/v1/auth/register').send({
+      rollNumber: '22IT055',
+      password: 'my-secret-password',
+      name: 'New Student',
+      department: 'IT',
+      role: 'STUDENT',
+    });
+    expect(registerRes.status).toBe(201);
+    expect(registerRes.body.data.user.rollNumber).toBe('22IT055');
+    expect(registerRes.body.data.token).toBeTruthy();
+
     const badLogin = await request(app).post('/api/v1/auth/login').send({
-      email: 'aravind.it@jeppiaarinstitute.org',
+      rollNumber: '22IT055',
       password: 'wrong-password',
     });
     expect(badLogin.status).toBe(401);
@@ -30,13 +85,12 @@ describe('JWT Authentication & RBAC Integration Routes', () => {
   });
 
   it('enforces multi-step Leave/OD approval workflow (STUDENT -> HOD -> ADMIN)', async () => {
-    const app = createApp();
-    const studentToken = await loginAs(app, 'aravind.it@jeppiaarinstitute.org');
-    const hodCseToken = await loginAs(app, 'hod.cse@jeppiaarinstitute.org');
-    const hodItToken = await loginAs(app, 'hod.it@jeppiaarinstitute.org');
-    const adminToken = await loginAs(app, 'admin@jeppiaarinstitute.org');
+    const app = createTestApp();
+    const studentToken = await loginWithRollNo(app, '22IT014');
+    const hodCseToken = await loginWithRollNo(app, 'HODCSE01');
+    const hodItToken = await loginWithRollNo(app, 'HODIT01');
+    const adminToken = await loginWithRollNo(app, 'ADMIN01');
 
-    // 1. Student submits On-Duty (OD) request
     const createRes = await request(app)
       .post('/api/v1/leaves')
       .set('Authorization', `Bearer ${studentToken}`)
@@ -52,14 +106,12 @@ describe('JWT Authentication & RBAC Integration Routes', () => {
     const leaveId = createRes.body.data.id as string;
     expect(createRes.body.data.status).toBe('PENDING_HOD');
 
-    // 2. Student cannot approve their own leave
     const studentApprove = await request(app)
       .patch(`/api/v1/leaves/${leaveId}/review`)
       .set('Authorization', `Bearer ${studentToken}`)
       .send({ decision: 'APPROVED' });
     expect(studentApprove.status).toBe(403);
 
-    // 3. Admin cannot skip HOD stage
     const adminEarlyApprove = await request(app)
       .patch(`/api/v1/leaves/${leaveId}/review`)
       .set('Authorization', `Bearer ${adminToken}`)
@@ -67,7 +119,6 @@ describe('JWT Authentication & RBAC Integration Routes', () => {
     expect(adminEarlyApprove.status).toBe(403);
     expect(adminEarlyApprove.body.error.code).toBe('HOD_STAGE_REQUIRED');
 
-    // 4. Wrong department HOD cannot approve IT student request
     const wrongHodApprove = await request(app)
       .patch(`/api/v1/leaves/${leaveId}/review`)
       .set('Authorization', `Bearer ${hodCseToken}`)
@@ -75,7 +126,6 @@ describe('JWT Authentication & RBAC Integration Routes', () => {
     expect(wrongHodApprove.status).toBe(403);
     expect(wrongHodApprove.body.error.code).toBe('DEPARTMENT_MISMATCH');
 
-    // 5. IT HOD approves -> moves to PENDING_ADMIN
     const hodApprove = await request(app)
       .patch(`/api/v1/leaves/${leaveId}/review`)
       .set('Authorization', `Bearer ${hodItToken}`)
@@ -83,7 +133,6 @@ describe('JWT Authentication & RBAC Integration Routes', () => {
     expect(hodApprove.status).toBe(200);
     expect(hodApprove.body.data.status).toBe('PENDING_ADMIN');
 
-    // 6. Admin gives final approval -> APPROVED
     const adminApprove = await request(app)
       .patch(`/api/v1/leaves/${leaveId}/review`)
       .set('Authorization', `Bearer ${adminToken}`)
@@ -93,10 +142,9 @@ describe('JWT Authentication & RBAC Integration Routes', () => {
   });
 
   it('enforces JIT campus 300m geo-fence on attendance check-in', async () => {
-    const app = createApp();
-    const studentToken = await loginAs(app, 'aravind.it@jeppiaarinstitute.org');
+    const app = createTestApp();
+    const studentToken = await loginWithRollNo(app, '22IT014');
 
-    // Inside campus (exact campus coords)
     const insideRes = await request(app)
       .post('/api/v1/checkins')
       .set('Authorization', `Bearer ${studentToken}`)
@@ -110,7 +158,6 @@ describe('JWT Authentication & RBAC Integration Routes', () => {
     expect(insideRes.body.data.withinGeoFence).toBe(true);
     expect(insideRes.body.data.distanceMeters).toBe(0);
 
-    // Outside campus (~2km away)
     const outsideRes = await request(app)
       .post('/api/v1/checkins')
       .set('Authorization', `Bearer ${studentToken}`)
@@ -124,11 +171,10 @@ describe('JWT Authentication & RBAC Integration Routes', () => {
   });
 
   it('enforces RBAC on Help Desk ticket status updates & Department Circulars', async () => {
-    const app = createApp();
-    const studentToken = await loginAs(app, 'aravind.it@jeppiaarinstitute.org');
-    const hodItToken = await loginAs(app, 'hod.it@jeppiaarinstitute.org');
+    const app = createTestApp();
+    const studentToken = await loginWithRollNo(app, '22IT014');
+    const hodItToken = await loginWithRollNo(app, 'HODIT01');
 
-    // Student creates ticket
     const ticketRes = await request(app)
       .post('/api/v1/helpdesk')
       .set('Authorization', `Bearer ${studentToken}`)
@@ -141,14 +187,12 @@ describe('JWT Authentication & RBAC Integration Routes', () => {
     expect(ticketRes.status).toBe(201);
     const ticketId = ticketRes.body.data.id as string;
 
-    // Student cannot mark ticket RESOLVED
     const studentResolve = await request(app)
       .patch(`/api/v1/helpdesk/${ticketId}/status`)
       .set('Authorization', `Bearer ${studentToken}`)
       .send({ status: 'RESOLVED' });
     expect(studentResolve.status).toBe(403);
 
-    // HOD can mark ticket IN_PROGRESS and add comment
     const hodResolve = await request(app)
       .patch(`/api/v1/helpdesk/${ticketId}/status`)
       .set('Authorization', `Bearer ${hodItToken}`)
@@ -156,7 +200,6 @@ describe('JWT Authentication & RBAC Integration Routes', () => {
     expect(hodResolve.status).toBe(200);
     expect(hodResolve.body.data.status).toBe('IN_PROGRESS');
 
-    // Student cannot publish circular
     const studentCircular = await request(app)
       .post('/api/v1/circulars')
       .set('Authorization', `Bearer ${studentToken}`)
@@ -167,7 +210,6 @@ describe('JWT Authentication & RBAC Integration Routes', () => {
       });
     expect(studentCircular.status).toBe(403);
 
-    // HOD can publish circular for own department
     const hodCircular = await request(app)
       .post('/api/v1/circulars')
       .set('Authorization', `Bearer ${hodItToken}`)
@@ -179,7 +221,6 @@ describe('JWT Authentication & RBAC Integration Routes', () => {
       });
     expect(hodCircular.status).toBe(201);
 
-    // Filter circulars by IT department returns IT + ALL circulars
     const listIt = await request(app)
       .get('/api/v1/circulars?department=IT')
       .set('Authorization', `Bearer ${studentToken}`);

@@ -20,8 +20,9 @@ export interface StoredUser extends User {
 }
 
 export interface IUserRepository {
-  findByEmail(email: string): Promise<StoredUser | null>;
+  findByIdentifier(identifier: string): Promise<StoredUser | null>;
   findById(id: string): Promise<StoredUser | null>;
+  create(user: Omit<StoredUser, 'id'>): Promise<StoredUser>;
   listPublicUsers(): Promise<User[]>;
 }
 

@@ -12,8 +12,8 @@ interface AttendanceMarginTabProps {
 
 export const AttendanceMarginTab: React.FC<AttendanceMarginTabProps> = ({ api }) => {
   const [record, setRecord] = useState<AttendanceRecord | null>(null);
-  const [attendedInput, setAttendedInput] = useState(158);
-  const [totalInput, setTotalInput] = useState(190);
+  const [attendedInput, setAttendedInput] = useState(0);
+  const [totalInput, setTotalInput] = useState(0);
   const [targetPct, setTargetPct] = useState(75);
   const [checkInMsg, setCheckInMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +27,7 @@ export const AttendanceMarginTab: React.FC<AttendanceMarginTabProps> = ({ api })
         setTotalInput(data.overallTotal);
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Unable to load bridge attendance');
+        setError(err instanceof Error ? err.message : 'Unable to load synced attendance');
       });
   }, [api]);
 
@@ -83,8 +83,8 @@ export const AttendanceMarginTab: React.FC<AttendanceMarginTabProps> = ({ api })
               type="number"
               className="jit-input"
               value={totalInput}
-              min={1}
-              onChange={(e) => setTotalInput(Number(e.target.value) || 1)}
+              min={0}
+              onChange={(e) => setTotalInput(Number(e.target.value) || 0)}
             />
           </div>
           <div style={{ flex: 1 }}>
@@ -100,31 +100,40 @@ export const AttendanceMarginTab: React.FC<AttendanceMarginTabProps> = ({ api })
           </div>
         </div>
 
-        <div
-          style={{
-            marginTop: 10,
-            padding: 10,
-            borderRadius: 8,
-            background: margin.isSafe ? '#f0fdf4' : '#fef2f2',
-            border: `1px solid ${margin.isSafe ? '#bbf7d0' : '#fecaca'}`,
-          }}
-        >
-          <div style={{ fontWeight: 700, fontSize: 15 }}>
-            Current: {margin.currentPercentage}% ({margin.isSafe ? 'SAFE' : 'SHORTAGE RISK'})
+        {totalInput > 0 ? (
+          <div
+            style={{
+              marginTop: 10,
+              padding: 10,
+              borderRadius: 8,
+              background: margin.isSafe ? '#f0fdf4' : '#fef2f2',
+              border: `1px solid ${margin.isSafe ? '#bbf7d0' : '#fecaca'}`,
+            }}
+          >
+            <div style={{ fontWeight: 700, fontSize: 15 }}>
+              Current: {margin.currentPercentage}% ({margin.isSafe ? 'SAFE' : 'SHORTAGE RISK'})
+            </div>
+            <div style={{ marginTop: 2 }}>
+              {margin.isSafe
+                ? `You can safely miss ${margin.canMissClasses} upcoming class(es) and stay >= ${targetPct}%.`
+                : `Attend ${margin.classesNeeded} consecutive class(es) to recover to ${targetPct}%.`}
+            </div>
           </div>
-          <div style={{ marginTop: 2 }}>
-            {margin.isSafe
-              ? `You can safely miss ${margin.canMissClasses} upcoming class(es) and stay >= ${targetPct}%.`
-              : `Attend ${margin.classesNeeded} consecutive class(es) to recover to ${targetPct}%.`}
+        ) : (
+          <div className="jit-muted" style={{ marginTop: 10 }}>
+            No portal attendance synced yet. Sign in on{' '}
+            <code>jitsriperumbudur.org/studentlogin/</code> and click <strong>Sync Portal</strong>,
+            or enter hours above.
           </div>
-        </div>
+        )}
       </div>
 
-      {record && (
+      {record && record.subjects.length > 0 && (
         <div className="jit-card">
           <h3>Subject Breakdown (Sem {record.semester})</h3>
           <div className="jit-muted" style={{ marginBottom: 8 }}>
-            Reg No: {record.registerNumber} • OD Hours Credited: {record.odHoursCredited}
+            Roll / Reg No: {record.registerNumber} • Synced:{' '}
+            {record.lastSyncedAt ? new Date(record.lastSyncedAt).toLocaleString() : 'Live'}
           </div>
           <div className="jit-form">
             {record.subjects.map((sub) => {

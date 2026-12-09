@@ -27,12 +27,23 @@ import {
 
 export function createPrismaRepositories(prisma: PrismaClient): RepositoryContainer {
   const users: IUserRepository = {
-    async findByEmail(email) {
-      const row = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+    async findByIdentifier(identifier) {
+      const normalized = identifier.trim();
+      const row = await prisma.user.findFirst({
+        where: {
+          OR: [
+            { rollNumber: { equals: normalized, mode: 'insensitive' } },
+            { email: { equals: normalized, mode: 'insensitive' } },
+            { registerNumber: { equals: normalized, mode: 'insensitive' } },
+            { employeeId: { equals: normalized, mode: 'insensitive' } },
+          ],
+        },
+      });
       if (!row) return null;
       return {
         id: row.id,
-        email: row.email,
+        rollNumber: row.rollNumber,
+        email: row.email ?? undefined,
         passwordHash: row.passwordHash,
         name: row.name,
         role: row.role as Role,
@@ -46,7 +57,33 @@ export function createPrismaRepositories(prisma: PrismaClient): RepositoryContai
       if (!row) return null;
       return {
         id: row.id,
-        email: row.email,
+        rollNumber: row.rollNumber,
+        email: row.email ?? undefined,
+        passwordHash: row.passwordHash,
+        name: row.name,
+        role: row.role as Role,
+        department: row.department as Department,
+        registerNumber: row.registerNumber ?? undefined,
+        employeeId: row.employeeId ?? undefined,
+      };
+    },
+    async create(input) {
+      const row = await prisma.user.create({
+        data: {
+          rollNumber: input.rollNumber.trim().toUpperCase(),
+          email: input.email ? input.email.toLowerCase() : null,
+          passwordHash: input.passwordHash,
+          name: input.name,
+          role: input.role,
+          department: input.department,
+          registerNumber: input.registerNumber,
+          employeeId: input.employeeId,
+        },
+      });
+      return {
+        id: row.id,
+        rollNumber: row.rollNumber,
+        email: row.email ?? undefined,
         passwordHash: row.passwordHash,
         name: row.name,
         role: row.role as Role,
@@ -59,7 +96,8 @@ export function createPrismaRepositories(prisma: PrismaClient): RepositoryContai
       const rows = await prisma.user.findMany();
       return rows.map((row) => ({
         id: row.id,
-        email: row.email,
+        rollNumber: row.rollNumber,
+        email: row.email ?? undefined,
         name: row.name,
         role: row.role as Role,
         department: row.department as Department,

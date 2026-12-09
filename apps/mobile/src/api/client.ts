@@ -8,12 +8,12 @@ import {
   CircularAudience,
   CreateLeaveRequestInput,
   CreateTicketInput,
-  DemoAccountInfo,
   ExamApplication,
   ExamPerformance,
   GeoCheckInRecord,
   HelpDeskTicket,
   LeaveRequest,
+  RegisterRequest,
   StudentProfile,
   TicketComment,
   User,
@@ -80,16 +80,16 @@ export function extractErrorMessage(err: unknown): string {
 }
 
 export const mobileApi = {
-  async login(email: string, password: string): Promise<AuthResponse> {
-    const { data } = await apiClient.post<ApiResponse<AuthResponse>>('/auth/login', {
-      email,
-      password,
-    });
+  async register(input: RegisterRequest): Promise<AuthResponse> {
+    const { data } = await apiClient.post<ApiResponse<AuthResponse>>('/auth/register', input);
     return unwrap(data);
   },
 
-  async getDemoAccounts(): Promise<DemoAccountInfo[]> {
-    const { data } = await apiClient.get<ApiResponse<DemoAccountInfo[]>>('/auth/demo-accounts');
+  async login(rollNumber: string, password: string): Promise<AuthResponse> {
+    const { data } = await apiClient.post<ApiResponse<AuthResponse>>('/auth/login', {
+      rollNumber,
+      password,
+    });
     return unwrap(data);
   },
 

@@ -6,10 +6,11 @@ import {
   CircularAudience,
   CreateLeaveRequestInput,
   CreateTicketInput,
-  DemoAccountInfo,
   GeoCheckInRecord,
   HelpDeskTicket,
   LeaveRequest,
+  PortalSyncPayload,
+  RegisterRequest,
   ReviewLeaveRequestInput,
   TicketComment,
 } from '@jit-campus/shared';
@@ -67,14 +68,17 @@ export class WidgetApiClient {
     return json.data;
   }
 
-  getDemoAccounts(): Promise<DemoAccountInfo[]> {
-    return this.request<DemoAccountInfo[]>('/auth/demo-accounts');
+  register(input: RegisterRequest): Promise<AuthResponse> {
+    return this.request<AuthResponse>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   }
 
-  login(email: string, password: string): Promise<AuthResponse> {
+  login(rollNumber: string, password: string): Promise<AuthResponse> {
     return this.request<AuthResponse>('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ rollNumber, password }),
     });
   }
 
@@ -83,7 +87,8 @@ export class WidgetApiClient {
   }
 
   getCirculars(department?: CircularAudience): Promise<Circular[]> {
-    const query = department && department !== 'ALL' ? `?department=${encodeURIComponent(department)}` : '';
+    const query =
+      department && department !== 'ALL' ? `?department=${encodeURIComponent(department)}` : '';
     return this.request<Circular[]>(`/circulars${query}`);
   }
 
@@ -125,6 +130,15 @@ export class WidgetApiClient {
 
   getAttendance(): Promise<AttendanceRecord> {
     return this.request<AttendanceRecord>('/bridge/attendance');
+  }
+
+  syncPortalData(
+    payload: PortalSyncPayload
+  ): Promise<{ syncedModules: string[]; syncedAt: string }> {
+    return this.request<{ syncedModules: string[]; syncedAt: string }>('/bridge/sync', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   }
 
   checkInCampus(latitude: number, longitude: number, note?: string): Promise<GeoCheckInRecord> {

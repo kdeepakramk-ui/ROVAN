@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DepartmentSchema } from '../types/enums';
+import { AttendanceRecordSchema } from './attendance.schema';
 
 export const SubjectAssessmentSchema = z.object({
   subjectCode: z.string(),
@@ -64,3 +65,14 @@ export const StudentProfileSchema = z.object({
 });
 
 export type StudentProfile = z.infer<typeof StudentProfileSchema>;
+
+export const PortalSyncPayloadSchema = z.object({
+  sourceUrl: z.string().url().optional(),
+  profile: StudentProfileSchema.optional(),
+  attendance: AttendanceRecordSchema.optional(),
+  cia: ExamPerformanceSchema.optional(),
+  sea: ExamPerformanceSchema.optional(),
+  examApplications: z.array(ExamApplicationSchema).optional(),
+});
+
+export type PortalSyncPayload = z.infer<typeof PortalSyncPayloadSchema>;
