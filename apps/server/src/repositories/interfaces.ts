@@ -1,0 +1,66 @@
+import {
+  Circular,
+  CircularAudience,
+  CreateCircularInput,
+  CreateLeaveRequestInput,
+  CreateTicketInput,
+  Department,
+  GeoCheckInRecord,
+  HelpDeskTicket,
+  LeaveRequest,
+  LeaveStatus,
+  Role,
+  TicketComment,
+  TicketStatus,
+  User,
+} from '@jit-campus/shared';
+
+export interface StoredUser extends User {
+  passwordHash: string;
+}
+
+export interface IUserRepository {
+  findByEmail(email: string): Promise<StoredUser | null>;
+  findById(id: string): Promise<StoredUser | null>;
+  listPublicUsers(): Promise<User[]>;
+}
+
+export interface ILeaveRepository {
+  listAll(filter?: { applicantId?: string; department?: Department }): Promise<LeaveRequest[]>;
+  findById(id: string): Promise<LeaveRequest | null>;
+  create(applicant: User, input: CreateLeaveRequestInput): Promise<LeaveRequest>;
+  update(leave: LeaveRequest): Promise<LeaveRequest>;
+}
+
+export interface IGeoCheckInRepository {
+  listByUser(userId: string): Promise<GeoCheckInRecord[]>;
+  listAll(): Promise<GeoCheckInRecord[]>;
+  create(record: Omit<GeoCheckInRecord, 'id'>): Promise<GeoCheckInRecord>;
+}
+
+export interface IHelpDeskRepository {
+  listAll(filter?: { requesterId?: string; department?: Department; status?: TicketStatus }): Promise<HelpDeskTicket[]>;
+  findById(id: string): Promise<HelpDeskTicket | null>;
+  create(requester: User, input: CreateTicketInput): Promise<HelpDeskTicket>;
+  updateStatus(id: string, status: TicketStatus, assignedTo?: string): Promise<HelpDeskTicket | null>;
+  addComment(
+    ticketId: string,
+    author: { id: string; name: string; role: Role },
+    message: string
+  ): Promise<TicketComment | null>;
+}
+
+export interface ICircularRepository {
+  list(department?: CircularAudience): Promise<Circular[]>;
+  create(author: User, input: CreateCircularInput): Promise<Circular>;
+}
+
+export interface RepositoryContainer {
+  users: IUserRepository;
+  leaves: ILeaveRepository;
+  checkIns: IGeoCheckInRepository;
+  helpDesk: IHelpDeskRepository;
+  circulars: ICircularRepository;
+}
+
+export type LeaveStatusValue = LeaveStatus;

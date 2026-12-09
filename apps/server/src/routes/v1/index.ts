@@ -1,0 +1,41 @@
+import { Router } from 'express';
+import { ICollegeDataAdapter } from '../../adapters/CollegeDataAdapter';
+import { RepositoryContainer } from '../../repositories';
+import { AuthService } from '../../services/auth.service';
+import { CheckInService } from '../../services/checkin.service';
+import { CircularService } from '../../services/circular.service';
+import { HelpDeskService } from '../../services/helpdesk.service';
+import { LeaveService } from '../../services/leave.service';
+import { createAuthRouter } from './auth.routes';
+import { createBridgeRouter } from './bridge.routes';
+import { createCheckInRouter } from './checkin.routes';
+import { createCircularsRouter } from './circulars.routes';
+import { createHelpDeskRouter } from './helpdesk.routes';
+import { createLeaveRouter } from './leave.routes';
+
+export function createV1Router(
+  repos: RepositoryContainer,
+  collegeAdapter: ICollegeDataAdapter
+): Router {
+  const router = Router();
+
+  router.get('/health', (_req, res) => {
+    res.json({
+      success: true,
+      data: {
+        service: 'jit-campus-suite-server',
+        status: 'ok',
+      },
+      meta: { timestamp: new Date().toISOString() },
+    });
+  });
+
+  router.use('/auth', createAuthRouter(new AuthService(repos.users)));
+  router.use('/leaves', createLeaveRouter(new LeaveService(repos.leaves)));
+  router.use('/checkins', createCheckInRouter(new CheckInService(repos.checkIns)));
+  router.use('/helpdesk', createHelpDeskRouter(new HelpDeskService(repos.helpDesk)));
+  router.use('/circulars', createCircularsRouter(new CircularService(repos.circulars)));
+  router.use('/bridge', createBridgeRouter(collegeAdapter));
+
+  return router;
+}

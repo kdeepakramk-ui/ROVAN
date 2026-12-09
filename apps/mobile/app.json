@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "JIT Campus Suite",
+    "slug": "jit-campus-suite",
+    "version": "1.0.0",
+    "scheme": "jit-campus",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "platforms": ["ios", "android", "web"],
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Verify you are within the 300m Jeppiaar Institute of Technology campus geo-fence on attendance check-in."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

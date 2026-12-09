@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>JIT Campus Suite — Web Plugin Demo Host</title>
+    <style>
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, sans-serif;
+        background: #f1f5f9;
+        color: #0f172a;
+      }
+      .mock-portal-banner {
+        background: linear-gradient(120deg, #0f172a, #1e3a8a);
+        color: #ffffff;
+        padding: 40px 24px;
+        text-align: center;
+      }
+      .mock-portal-card {
+        max-width: 780px;
+        margin: 32px auto;
+        background: #ffffff;
+        border-radius: 12px;
+        padding: 24px;
+        box-shadow: 0 4px 20px rgba(15, 23, 42, 0.08);
+      }
+    </style>
+  </head>
+  <body>
+    <header class="mock-portal-banner">
+      <h1>Jeppiaar Institute of Technology — Legacy Portal Host Preview</h1>
+      <p>Simulates overlaying <code>jit-campus-widget.js</code> inside an isolated Shadow DOM.</p>
+    </header>
+    <main class="mock-portal-card">
+      <h2>Host Page Isolation Check</h2>
+      <p>
+        Use the floating <strong>JIT Suite</strong> launcher in the bottom-right corner to open the
+        slide-over drawer. All widget styles live strictly inside <code>#jit-campus-suite-host</code>
+        ShadowRoot.
+      </p>
+    </main>
+    <script type="module" src="/src/widget/main.tsx"></script>
+  </body>
+</html>

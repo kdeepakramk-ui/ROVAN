@@ -1,0 +1,17 @@
+{
+  "name": "jit-campus-suite",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Unofficial Zoho People-inspired HRMS & student portal plugin + mobile suite for Jeppiaar Institute of Technology (JIT)",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=packages/shared && npm run build --workspace=apps/server && npm run build --workspace=apps/web-plugin && npm run typecheck --workspace=apps/mobile",
+    "test": "npm test --workspace=apps/server",
+    "dev:server": "npm run dev --workspace=apps/server",
+    "dev:web": "npm run dev --workspace=apps/web-plugin",
+    "dev:mobile": "npm run start --workspace=apps/mobile"
+  }
+}

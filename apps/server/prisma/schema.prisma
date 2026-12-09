@@ -1,0 +1,147 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  HOD
+  FACULTY
+  STUDENT
+}
+
+enum LeaveType {
+  MEDICAL
+  CASUAL
+  ON_DUTY
+}
+
+enum LeaveStatus {
+  PENDING_HOD
+  PENDING_ADMIN
+  APPROVED
+  REJECTED
+}
+
+enum TicketCategory {
+  ACADEMIC
+  EXAM_CELL
+  INFRASTRUCTURE
+  IT_SUPPORT
+  HOSTEL_TRANSPORT
+  FEES_ACCOUNTS
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+model User {
+  id             String   @id @default(cuid())
+  email          String   @unique
+  passwordHash   String
+  name           String
+  role           Role
+  department     String
+  registerNumber String?
+  employeeId     String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  leaveRequests   LeaveRequest[]
+  geoCheckIns     GeoCheckIn[]
+  helpDeskTickets HelpDeskTicket[]
+  ticketComments  TicketComment[]
+}
+
+model LeaveRequest {
+  id            String      @id @default(cuid())
+  applicantId   String
+  applicantName String
+  applicantRole Role
+  department    String
+  type          LeaveType
+  startDate     String
+  endDate       String
+  reason        String
+  eventName     String?
+  status        LeaveStatus @default(PENDING_HOD)
+  approvalsJson Json
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  applicant User @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+}
+
+model GeoCheckIn {
+  id             String   @id @default(cuid())
+  userId         String
+  userName       String
+  userRole       Role
+  department     String
+  latitude       Float
+  longitude      Float
+  distanceMeters Float
+  withinGeoFence Boolean
+  note           String?
+  checkedInAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model HelpDeskTicket {
+  id            String         @id @default(cuid())
+  ticketNumber  String         @unique
+  requesterId   String
+  requesterName String
+  department    String
+  category      TicketCategory
+  priority      TicketPriority @default(MEDIUM)
+  status        TicketStatus   @default(OPEN)
+  subject       String
+  description   String
+  assignedTo    String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  requester User            @relation(fields: [requesterId], references: [id], onDelete: Cascade)
+  comments  TicketComment[]
+}
+
+model TicketComment {
+  id         String   @id @default(cuid())
+  ticketId   String
+  authorId   String
+  authorName String
+  authorRole Role
+  message    String
+  createdAt  DateTime @default(now())
+
+  ticket HelpDeskTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+}
+
+model Circular {
+  id            String   @id @default(cuid())
+  referenceCode String   @unique
+  title         String
+  content       String
+  department    String
+  issuedBy      String
+  authorRole    String
+  isPinned      Boolean  @default(false)
+  publishedAt   DateTime @default(now())
+}

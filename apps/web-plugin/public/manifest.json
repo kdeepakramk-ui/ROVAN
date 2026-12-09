@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "JIT Campus+ (Zoho HRMS & Student Companion)",
+  "version": "1.0.0",
+  "description": "Leave/OD workflows, Help Desk cases, Attendance Margin Calculator & Live Circulars for JIT.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://*.jeppiaarinstitute.org/*",
+    "https://*.jitsriperumbudur.org/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.jeppiaarinstitute.org/*",
+        "https://*.jitsriperumbudur.org/studentlogin/*"
+      ],
+      "js": ["jit-campus-widget.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
