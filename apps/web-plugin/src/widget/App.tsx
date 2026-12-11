@@ -3,27 +3,30 @@ import {
   Bell,
   Calculator,
   CalendarCheck,
+  IdCard,
   LifeBuoy,
   LogOut,
   RefreshCw,
   Sparkles,
   X,
 } from 'lucide-react';
-import { User } from '@jit-campus/shared';
+import { StudentProfile, User } from '@jit-campus/shared';
 import { WidgetApiClient } from './api';
 import { AttendanceMarginTab } from './components/AttendanceMarginTab';
 import { CircularsTab } from './components/CircularsTab';
 import { HelpDeskTab } from './components/HelpDeskTab';
 import { LeaveOdTab } from './components/LeaveOdTab';
+import { ProfileTab } from './components/ProfileTab';
 import { collectPortalDataFromDom } from './portalCollector';
 
-type TabKey = 'CIRCULARS' | 'LEAVE_OD' | 'HELPDESK' | 'MARGIN';
+type TabKey = 'PROFILE' | 'CIRCULARS' | 'LEAVE_OD' | 'HELPDESK' | 'MARGIN';
 
 export const App: React.FC = () => {
   const api = useMemo(() => new WidgetApiClient(), []);
   const [open, setOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<TabKey>('CIRCULARS');
+  const [activeTab, setActiveTab] = useState<TabKey>('PROFILE');
   const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<StudentProfile | null>(null);
 
   const [rollNumber, setRollNumber] = useState('');
   const [password, setPassword] = useState('');
@@ -37,7 +40,15 @@ export const App: React.FC = () => {
     if (api.getToken()) {
       api
         .getMe()
-        .then(setUser)
+        .then(async (me) => {
+          setUser(me);
+          try {
+            const p = await api.getProfile();
+            setProfile(p);
+          } catch {
+            // Optional initial fetch
+          }
+        })
         .catch(() => {
           api.setToken(null);
           setUser(null);
@@ -52,10 +63,12 @@ export const App: React.FC = () => {
     }
     const res = await api.syncPortalData(collected.payload);
     setSyncVersion((v) => v + 1);
+    const refreshedProfile = await api.getProfile();
+    setProfile(refreshedProfile);
     if (collected.foundSubjects > 0) {
       setSyncMessage(`Synced ${collected.foundSubjects} subject(s) from ${collected.host}.`);
     } else if (res.syncedModules.length > 0) {
-      setSyncMessage(`Synced portal session from ${collected.host}.`);
+      setSyncMessage(`Synced portal profile from ${collected.host}.`);
     }
   };
 
@@ -63,11 +76,17 @@ export const App: React.FC = () => {
     e.preventDefault();
     setLoadingAuth(true);
     setAuthError(null);
+    setSyncMessage(null);
     try {
       const auth = await api.login(rollNumber, password);
       api.setToken(auth.token);
       setUser(auth.user);
+      setProfile(auth.profile ?? null);
+      setActiveTab('PROFILE');
       setPassword('');
+      if (auth.profile) {
+        setSyncMessage(`Connected to jitsriperumbudur.org — loaded profile for ${auth.profile.fullName}.`);
+      }
       await syncActivePortal(auth.user).catch(() => {
         // Portal DOM sync is optional on non-portal hosts
       });
@@ -101,6 +120,7 @@ export const App: React.FC = () => {
   const handleLogout = () => {
     api.setToken(null);
     setUser(null);
+    setProfile(null);
     setSyncMessage(null);
   };
 
@@ -150,8 +170,9 @@ export const App: React.FC = () => {
                 <form className="jit-card jit-form" onSubmit={handleLogin}>
                   <h3>JIT Portal Sign In</h3>
                   <div className="jit-muted">
-                    Use your official JIT Portal <strong>Roll No</strong> and{' '}
-                    <strong>Password</strong> (<code>jitsriperumbudur.org/studentlogin/</code>).
+                    Signs directly into <code>jitsriperumbudur.org/studentlogin/</code> using your
+                    college <strong>Roll No</strong> and <strong>Password</strong> to fetch your
+                    profile first.
                   </div>
                   <input
                     type="text"
@@ -174,7 +195,7 @@ export const App: React.FC = () => {
                     className="jit-btn jit-btn-primary"
                     disabled={loadingAuth}
                   >
-                    {loadingAuth ? 'Signing in...' : 'Sign In'}
+                    {loadingAuth ? 'Connecting to JIT Portal...' : 'Sign In & Fetch Profile'}
                   </button>
                 </form>
               </div>
@@ -196,7 +217,7 @@ export const App: React.FC = () => {
                       title="Collect live data from current JIT portal page"
                     >
                       <RefreshCw size={12} />
-                      <span>Sync Portal</span>
+                      <span>Sync</span>
                     </button>
                     <span className="jit-role-pill">{user.role}</span>
                     <button
@@ -220,6 +241,14 @@ export const App: React.FC = () => {
                 <nav className="jit-tabs" aria-label="Widget navigation">
                   <button
                     type="button"
+                    className={`jit-tab ${activeTab === 'PROFILE' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('PROFILE')}
+                  >
+                    <IdCard size={15} />
+                    <span>Profile</span>
+                  </button>
+                  <button
+                    type="button"
                     className={`jit-tab ${activeTab === 'CIRCULARS' ? 'active' : ''}`}
                     onClick={() => setActiveTab('CIRCULARS')}
                   >
@@ -232,7 +261,7 @@ export const App: React.FC = () => {
                     onClick={() => setActiveTab('LEAVE_OD')}
                   >
                     <CalendarCheck size={15} />
-                    <span>Leave / OD</span>
+                    <span>Leave/OD</span>
                   </button>
                   <button
                     type="button"
@@ -253,6 +282,9 @@ export const App: React.FC = () => {
                 </nav>
 
                 <div className="jit-body">
+                  {activeTab === 'PROFILE' && (
+                    <ProfileTab key={syncVersion} api={api} initialProfile={profile} />
+                  )}
                   {activeTab === 'CIRCULARS' && (
                     <CircularsTab api={api} defaultDepartment={user.department} />
                   )}

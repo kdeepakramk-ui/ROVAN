@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { ICollegeDataAdapter } from '../../adapters/CollegeDataAdapter';
+import { RovanPortalClient } from '../../adapters/RovanPortalClient';
 import { RepositoryContainer } from '../../repositories';
 import { AuthService } from '../../services/auth.service';
 import { CheckInService } from '../../services/checkin.service';
@@ -13,9 +14,15 @@ import { createCircularsRouter } from './circulars.routes';
 import { createHelpDeskRouter } from './helpdesk.routes';
 import { createLeaveRouter } from './leave.routes';
 
+export interface V1RouterOptions {
+  portalAuthMode?: 'live' | 'local';
+  portalClient?: RovanPortalClient;
+}
+
 export function createV1Router(
   repos: RepositoryContainer,
-  collegeAdapter: ICollegeDataAdapter
+  collegeAdapter: ICollegeDataAdapter,
+  options: V1RouterOptions = {}
 ): Router {
   const router = Router();
 
@@ -30,7 +37,16 @@ export function createV1Router(
     });
   });
 
-  router.use('/auth', createAuthRouter(new AuthService(repos.users)));
+  router.use(
+    '/auth',
+    createAuthRouter(
+      new AuthService(repos.users, {
+        portalAuthMode: options.portalAuthMode,
+        portalClient: options.portalClient,
+        collegeAdapter,
+      })
+    )
+  );
   router.use('/leaves', createLeaveRouter(new LeaveService(repos.leaves)));
   router.use('/checkins', createCheckInRouter(new CheckInService(repos.checkIns)));
   router.use('/helpdesk', createHelpDeskRouter(new HelpDeskService(repos.helpDesk)));

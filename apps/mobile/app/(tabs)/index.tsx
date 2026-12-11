@@ -14,6 +14,7 @@ import {
   DEPARTMENTS,
   HelpDeskTicket,
   LeaveRequest,
+  StudentProfile,
 } from '@jit-campus/shared';
 import { extractErrorMessage, mobileApi } from '../../src/api/client';
 import { useAuth } from '../../src/context/AuthContext';
@@ -21,6 +22,7 @@ import { useAuth } from '../../src/context/AuthContext';
 export default function HomeScreen() {
   const { user } = useAuth();
   const [selectedDept, setSelectedDept] = useState<CircularAudience>(user?.department ?? 'ALL');
+  const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [circulars, setCirculars] = useState<Circular[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRecord | null>(null);
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
@@ -32,6 +34,8 @@ export default function HomeScreen() {
     setRefreshing(true);
     setError(null);
     try {
+      const prof = await mobileApi.getStudentProfile();
+      setProfile(prof);
       const [cir, att, lv, tkt] = await Promise.all([
         mobileApi.getCirculars(selectedDept),
         mobileApi.getAttendance(),
@@ -61,10 +65,18 @@ export default function HomeScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadDashboard} />}
     >
       <View style={styles.banner}>
-        <Text style={styles.greeting}>Welcome, {user?.name ?? 'JIT Member'}</Text>
+        <Text style={styles.greeting}>{profile?.fullName ?? user?.name ?? 'JIT Member'}</Text>
         <Text style={styles.subGreeting}>
-          {user?.department} • {user?.role} {user?.registerNumber ? `• ${user.registerNumber}` : ''}
+          Roll No: {profile?.rollNumber ?? user?.rollNumber} • {profile?.department ?? user?.department}{' '}
+          • {user?.role}
         </Text>
+        {profile && (
+          <Text style={styles.subGreeting}>
+            Sem {profile.semester}
+            {profile.section ? ` (${profile.section})` : ''} • Reg:{' '}
+            {profile.registerNumber || '—'}
+          </Text>
+        )}
       </View>
 
       {error && <Text style={styles.error}>{error}</Text>}

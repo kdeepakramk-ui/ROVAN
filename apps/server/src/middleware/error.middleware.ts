@@ -21,13 +21,14 @@ export function errorHandler(
     return;
   }
 
-  if (err instanceof ZodError) {
+  if (err instanceof ZodError || (err instanceof Error && err.name === 'ZodError')) {
+    const zodErr = err as ZodError;
     res.status(400).json({
       success: false,
       error: {
         code: 'VALIDATION_ERROR',
         message: 'Request validation failed',
-        details: err.flatten(),
+        details: typeof zodErr.flatten === 'function' ? zodErr.flatten() : zodErr.message,
       },
       meta: { timestamp: new Date().toISOString() },
     });

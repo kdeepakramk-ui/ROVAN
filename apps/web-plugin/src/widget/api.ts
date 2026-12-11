@@ -11,8 +11,13 @@ import {
   LeaveRequest,
   PortalSyncPayload,
   ReviewLeaveRequestInput,
+  StudentProfile,
   TicketComment,
 } from '@jit-campus/shared';
+
+export interface LoginWithProfileResponse extends AuthResponse {
+  profile?: StudentProfile;
+}
 
 const DEFAULT_API_BASE = 'http://localhost:4000/api/v1';
 
@@ -67,11 +72,15 @@ export class WidgetApiClient {
     return json.data;
   }
 
-  login(rollNumber: string, password: string): Promise<AuthResponse> {
-    return this.request<AuthResponse>('/auth/login', {
+  login(rollNumber: string, password: string): Promise<LoginWithProfileResponse> {
+    return this.request<LoginWithProfileResponse>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ rollNumber, password }),
     });
+  }
+
+  getProfile(): Promise<StudentProfile> {
+    return this.request<StudentProfile>('/bridge/profile');
   }
 
   getMe() {

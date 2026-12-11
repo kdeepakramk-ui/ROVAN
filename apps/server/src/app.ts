@@ -2,6 +2,7 @@ import cors from 'cors';
 import express, { Express } from 'express';
 import helmet from 'helmet';
 import { ICollegeDataAdapter, LivePortalBridgeAdapter } from './adapters/CollegeDataAdapter';
+import { RovanPortalClient } from './adapters/RovanPortalClient';
 import { env } from './config/env';
 import { errorHandler } from './middleware/error.middleware';
 import { createRepositories, RepositoryContainer } from './repositories';
@@ -10,6 +11,8 @@ import { createV1Router } from './routes/v1';
 export interface AppDependencies {
   repos?: RepositoryContainer;
   collegeAdapter?: ICollegeDataAdapter;
+  portalAuthMode?: 'live' | 'local';
+  portalClient?: RovanPortalClient;
 }
 
 export function createApp(deps: AppDependencies = {}): Express {
@@ -39,7 +42,13 @@ export function createApp(deps: AppDependencies = {}): Express {
   );
   app.use(express.json({ limit: '1mb' }));
 
-  app.use('/api/v1', createV1Router(repos, collegeAdapter));
+  app.use(
+    '/api/v1',
+    createV1Router(repos, collegeAdapter, {
+      portalAuthMode: deps.portalAuthMode,
+      portalClient: deps.portalClient,
+    })
+  );
 
   app.use((_req, res) => {
     res.status(404).json({
