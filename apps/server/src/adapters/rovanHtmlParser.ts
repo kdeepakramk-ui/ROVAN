@@ -337,9 +337,10 @@ export function parseAttendanceFromPortalHtml(
   userId: string
 ): AttendanceRecord | undefined {
   for (const html of htmlPages) {
-    // Prefer active semester block div#show_1_attdtl if present
-    const sem1Match = html.match(/id\s*=\s*["']show_1_attdtl["'][^>]*>([\s\S]*?)<\/div>\s*(?:<div|<\/div)/i);
-    const scopeHtml = sem1Match?.[1] ?? html;
+    // Prefer active semester block div#show_1_attdtl using balanced div matching
+    const sem1Idx = html.search(/<div\b[^>]*id\s*=\s*["']show_1_attdtl["'][^>]*>/i);
+    const scopeHtml =
+      sem1Idx >= 0 ? (extractBalancedDivInnerHtml(html, sem1Idx)?.inner ?? html) : html;
 
     const tableRegex = /<table\b[^>]*>([\s\S]*?)<\/table>/gi;
     let tableMatch: RegExpExecArray | null;

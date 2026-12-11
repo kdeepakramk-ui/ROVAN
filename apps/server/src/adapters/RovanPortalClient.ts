@@ -155,7 +155,10 @@ export class RovanPortalClient {
       pass_word: password,
     });
 
-    const postUrl = new URL('?action=process', loginPage.finalUrl).toString();
+    const postUrlObj = new URL(loginPage.finalUrl);
+    postUrlObj.searchParams.set('action', 'process');
+    const postUrl = postUrlObj.toString();
+
     const postResult = await this.fetchWithCookies(postUrl, jar, {
       method: 'POST',
       headers: {
@@ -166,10 +169,19 @@ export class RovanPortalClient {
       body: formBody.toString(),
     });
 
+    if (postResult.status >= 400) {
+      throw new AppError(
+        502,
+        'PORTAL_HTTP_ERROR',
+        `jitsriperumbudur.org returned HTTP ${postResult.status} on login submit`
+      );
+    }
+
     const stillOnLoginForm =
       postResult.html.includes('name="frmLogin"') ||
       postResult.html.includes("name='frmLogin'") ||
-      postResult.html.includes('id="pass_word"');
+      postResult.html.includes('id="pass_word"') ||
+      postResult.html.toLowerCase().includes('invalid register no');
 
     if (stillOnLoginForm) {
       throw new AppError(
@@ -189,14 +201,30 @@ export class RovanPortalClient {
       const targetUrl = new URL(relPath, portalBaseUrl).toString();
       try {
         const subPage = await this.fetchWithCookies(targetUrl, jar);
-        if (!subPage.html.includes('name="frmLogin"') && !subPage.html.includes('id="pass_word"')) {
+        const redirectedToLogin =
+          subPage.finalUrl.includes('login.php') ||
+          subPage.html.includes('name="frmLogin"') ||
+          subPage.html.includes('id="pass_word"');
+
+        if (relPath === 'personal.php' && (redirectedToLogin || subPage.status >= 400)) {
+          throw new AppError(
+            401,
+            'PORTAL_SESSION_FAILED',
+            'Login to jitsriperumbudur.org did not establish an active portal session.'
+          );
+        }
+
+        if (!redirectedToLogin && subPage.status < 400) {
           collectedPages.push(subPage.html);
           if (relPath === 'personal.php') {
             profileSourceUrl = subPage.finalUrl;
           }
         }
-      } catch {
-        // Ignore optional module fetch failure while keeping collected data
+      } catch (err) {
+        if (err instanceof AppError) {
+          throw err;
+        }
+        // Ignore optional non-profile sub-page network errors
       }
     }
 

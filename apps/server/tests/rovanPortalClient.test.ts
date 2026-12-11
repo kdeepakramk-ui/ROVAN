@@ -92,7 +92,8 @@ describe('RovanPortalClient (jitsriperumbudur.org/studentlogin/ ROVAN IMS integr
         return new Response(MOCK_LOGIN_HTML, { status: 200 });
       }
 
-      if (url.includes('?action=process') && init?.method === 'POST') {
+      if (url.includes('action=process') && init?.method === 'POST') {
+        expect(url).toContain('done=%2Fstudentlogin%2F');
         const body = String(init.body ?? '');
         if (body.includes('user_name=22IT042') && body.includes('pass_word=realpass')) {
           return new Response(MOCK_SHELL_HTML, { status: 200 });
