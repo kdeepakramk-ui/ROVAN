@@ -6,6 +6,7 @@ import {
   GraduationCap,
   IdCard,
   LifeBuoy,
+  ListChecks,
   LogOut,
   RefreshCw,
   Sparkles,
@@ -14,6 +15,7 @@ import {
 import { StudentProfile, User } from '@jit-campus/shared';
 import { WidgetApiClient } from './api';
 import { AcademicsTab } from './components/AcademicsTab';
+import { AllValuesTab } from './components/AllValuesTab';
 import { AttendanceMarginTab } from './components/AttendanceMarginTab';
 import { CircularsTab } from './components/CircularsTab';
 import { HelpDeskTab } from './components/HelpDeskTab';
@@ -21,11 +23,20 @@ import { LeaveOdTab } from './components/LeaveOdTab';
 import { ProfileTab } from './components/ProfileTab';
 import { collectPortalDataFromDom } from './portalCollector';
 
-type TabKey = 'PROFILE' | 'ACADEMICS' | 'CIRCULARS' | 'LEAVE_OD' | 'HELPDESK' | 'MARGIN';
+type TabKey =
+  | 'PROFILE'
+  | 'ALL_VALUES'
+  | 'ACADEMICS'
+  | 'CIRCULARS'
+  | 'LEAVE_OD'
+  | 'HELPDESK'
+  | 'MARGIN';
 
 export const App: React.FC = () => {
   const api = useMemo(() => new WidgetApiClient(), []);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(
+    () => window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+  );
   const [activeTab, setActiveTab] = useState<TabKey>('PROFILE');
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<StudentProfile | null>(null);
@@ -253,6 +264,14 @@ export const App: React.FC = () => {
                   </button>
                   <button
                     type="button"
+                    className={`jit-tab ${activeTab === 'ALL_VALUES' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('ALL_VALUES')}
+                  >
+                    <ListChecks size={15} />
+                    <span>All Values</span>
+                  </button>
+                  <button
+                    type="button"
                     className={`jit-tab ${activeTab === 'ACADEMICS' ? 'active' : ''}`}
                     onClick={() => setActiveTab('ACADEMICS')}
                   >
@@ -296,6 +315,9 @@ export const App: React.FC = () => {
                 <div className="jit-body">
                   {activeTab === 'PROFILE' && (
                     <ProfileTab key={syncVersion} api={api} initialProfile={profile} />
+                  )}
+                  {activeTab === 'ALL_VALUES' && (
+                    <AllValuesTab key={syncVersion} api={api} onRequireRelogin={handleLogout} />
                   )}
                   {activeTab === 'ACADEMICS' && <AcademicsTab key={syncVersion} api={api} />}
                   {activeTab === 'CIRCULARS' && (

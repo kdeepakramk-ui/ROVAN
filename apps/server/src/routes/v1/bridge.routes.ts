@@ -97,6 +97,35 @@ export function createBridgeRouter(
     }
   });
 
+  router.get('/all-values', async (req, res, next) => {
+    try {
+      const userId = resolveTargetUserId(req);
+      const [profile, attendance, cia, sea, examApplications, circulars] = await Promise.all([
+        adapter.getStudentProfile(userId),
+        adapter.getAttendance(userId),
+        adapter.getCIAPerformance(userId),
+        adapter.getSEAPerformance(userId),
+        adapter.getExamApplications(userId),
+        adapter.getPortalCirculars ? adapter.getPortalCirculars(userId) : Promise.resolve([]),
+      ]);
+      res.json({
+        success: true,
+        data: {
+          user: req.user,
+          profile,
+          attendance,
+          cia,
+          sea,
+          examApplications,
+          circulars,
+        },
+        meta: { timestamp: new Date().toISOString() },
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.post('/sync', validateBody(PortalSyncPayloadSchema), async (req, res, next) => {
     try {
       if (!adapter.syncFromPortal) {

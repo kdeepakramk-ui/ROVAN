@@ -71,7 +71,16 @@ export class RovanPortalClient {
         headers.set('Cookie', cookieHeader);
       }
       if (!headers.has('User-Agent')) {
-        headers.set('User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) JITCampusSuite/1.0');
+        headers.set(
+          'User-Agent',
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+        );
+      }
+      if (!headers.has('Accept')) {
+        headers.set(
+          'Accept',
+          'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8'
+        );
       }
 
       const res = await this.fetchImpl(currentUrl, { ...currentInit, headers });

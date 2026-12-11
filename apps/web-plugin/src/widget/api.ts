@@ -15,10 +15,21 @@ import {
   ReviewLeaveRequestInput,
   StudentProfile,
   TicketComment,
+  User,
 } from '@jit-campus/shared';
 
 export interface LoginWithProfileResponse extends AuthResponse {
   profile?: StudentProfile;
+}
+
+export interface PortalAllValuesResponse {
+  user: User;
+  profile: StudentProfile;
+  attendance: AttendanceRecord;
+  cia: ExamPerformance;
+  sea: ExamPerformance;
+  examApplications: ExamApplication[];
+  circulars: Circular[];
 }
 
 const DEFAULT_API_BASE = 'http://localhost:4000/api/v1';
@@ -95,6 +106,10 @@ export class WidgetApiClient {
 
   getExamApplications(): Promise<ExamApplication[]> {
     return this.request<ExamApplication[]>('/bridge/exam-applications');
+  }
+
+  getAllValues(): Promise<PortalAllValuesResponse> {
+    return this.request<PortalAllValuesResponse>('/bridge/all-values');
   }
 
   getMe() {

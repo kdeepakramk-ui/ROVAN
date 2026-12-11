@@ -479,6 +479,7 @@ export function parseCiaFromPortalHtml(
     if (!tblMatch?.[1]) continue;
 
     const subjects: SubjectAssessment[] = [];
+    const subjectMap = new Map<string, SubjectAssessment>();
     const rowRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
     let rowMatch: RegExpExecArray | null;
     while ((rowMatch = rowRegex.exec(tblMatch[1])) !== null) {
@@ -489,15 +490,50 @@ export function parseCiaFromPortalHtml(
       const score = Number.parseFloat(cells[2] ?? '');
       if (!Number.isFinite(score)) continue;
 
-      subjects.push({
-        subjectCode: cells[0] ?? 'SUB',
-        subjectName: cells[1] ?? cells[0] ?? 'Course',
+      const code = cells[0] ?? 'SUB';
+      const item: SubjectAssessment = {
+        subjectCode: code,
+        subjectName: cells[1] ?? code,
         credits: 3,
         assessments: [{ label: 'Internal Mark', scoredMarks: score, maxMarks: 40 }],
         totalScored: score,
         totalMax: 40,
         gradeStatus: score >= 16 ? 'PASS' : 'PENDING',
-      });
+      };
+      subjects.push(item);
+      if (!subjectMap.has(code)) {
+        subjectMap.set(code, item);
+      }
+    }
+
+    // Parse breakdown tables (Assignment1..3, CIE I, CIE II, MODEL EXAM, LAB ASSESSMENTS, etc.)
+    const sectionRegex =
+      /(?:Assignment1|Assignment2|Assignment3|Skill Based Test|LAB ASSESSMENTS|MODEL PRACTICAL\(ONLY LAB\)|CIE I|CIE II|MODEL EXAM|ATTENDANCE-LAB|ATTENDANCE)[\s\S]*?<table\b[^>]*>([\s\S]*?)<\/table>/gi;
+    let secMatch: RegExpExecArray | null;
+    while ((secMatch = sectionRegex.exec(html)) !== null) {
+      const labelHeaderMatch = secMatch[0].match(
+        /^(Assignment1|Assignment2|Assignment3|Skill Based Test|LAB ASSESSMENTS|MODEL PRACTICAL\(ONLY LAB\)|CIE I|CIE II|MODEL EXAM|ATTENDANCE-LAB|ATTENDANCE)/i
+      );
+      const sectionLabel = labelHeaderMatch?.[1] ?? 'Component';
+      const innerTable = secMatch[1] ?? '';
+      let secRow: RegExpExecArray | null;
+      const innerRowRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
+      while ((secRow = innerRowRegex.exec(innerTable)) !== null) {
+        const cells = extractTableCells(secRow[1] ?? '');
+        if (cells.length < 4) continue;
+        if ((cells[0] ?? '').toLowerCase().includes('course code')) continue;
+        const code = cells[0] ?? '';
+        const conducted = Number.parseFloat(cells[2] ?? '');
+        const obtained = Number.parseFloat(cells[3] ?? '');
+        const targetSub = subjectMap.get(code);
+        if (targetSub && Number.isFinite(conducted) && conducted > 0 && Number.isFinite(obtained)) {
+          targetSub.assessments.push({
+            label: sectionLabel,
+            scoredMarks: obtained,
+            maxMarks: conducted,
+          });
+        }
+      }
     }
 
     if (subjects.length > 0) {

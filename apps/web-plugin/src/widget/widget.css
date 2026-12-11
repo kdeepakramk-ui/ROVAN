@@ -114,16 +114,18 @@
 }
 
 .jit-tabs {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  display: flex;
+  overflow-x: auto;
   background: #ffffff;
   border-bottom: 1px solid #e2e8f0;
 }
 
 .jit-tab {
+  flex: 1 0 auto;
+  min-width: 66px;
   border: none;
   background: transparent;
-  padding: 10px 6px;
+  padding: 10px 8px;
   font-size: 11px;
   font-weight: 600;
   color: #64748b;

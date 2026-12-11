@@ -177,6 +177,15 @@ describe('RovanPortalClient (jitsriperumbudur.org/studentlogin/ ROVAN IMS integr
       .set('Authorization', `Bearer ${token}`);
     expect(noticeRes.status).toBe(200);
     expect(noticeRes.body.data.some((c: { issuedBy: string }) => c.issuedBy === 'JIT COE OFFICE')).toBe(true);
+
+    const allValuesRes = await request(app)
+      .get('/api/v1/bridge/all-values')
+      .set('Authorization', `Bearer ${token}`);
+    expect(allValuesRes.status).toBe(200);
+    expect(allValuesRes.body.data.profile.fullName).toBe('Karthikeyan R');
+    expect(allValuesRes.body.data.attendance.overallPercentage).toBe(90);
+    expect(allValuesRes.body.data.cia.subjects).toHaveLength(1);
+    expect(allValuesRes.body.data.circulars).toHaveLength(1);
   });
 
   it('refuses with 403 PORTAL_CAPTCHA_REQUIRED when captcha_security is Y', async () => {
