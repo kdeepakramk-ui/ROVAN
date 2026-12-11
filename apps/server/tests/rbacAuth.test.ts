@@ -59,22 +59,20 @@ async function loginWithRollNo(
 }
 
 describe('Roll No JWT Authentication & RBAC Integration Routes', () => {
-  it('supports clean user registration and Roll No login while rejecting invalid credentials', async () => {
+  it('supports direct Roll No portal login without registration and rejects wrong password', async () => {
     const app = createTestApp();
 
     const unauth = await request(app).get('/api/v1/leaves');
     expect(unauth.status).toBe(401);
 
-    const registerRes = await request(app).post('/api/v1/auth/register').send({
+    const firstLogin = await request(app).post('/api/v1/auth/login').send({
       rollNumber: '22IT055',
-      password: 'my-secret-password',
-      name: 'New Student',
-      department: 'IT',
-      role: 'STUDENT',
+      password: 'portal-password',
     });
-    expect(registerRes.status).toBe(201);
-    expect(registerRes.body.data.user.rollNumber).toBe('22IT055');
-    expect(registerRes.body.data.token).toBeTruthy();
+    expect(firstLogin.status).toBe(200);
+    expect(firstLogin.body.data.user.rollNumber).toBe('22IT055');
+    expect(firstLogin.body.data.user.department).toBe('IT');
+    expect(firstLogin.body.data.token).toBeTruthy();
 
     const badLogin = await request(app).post('/api/v1/auth/login').send({
       rollNumber: '22IT055',

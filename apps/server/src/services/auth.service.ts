@@ -1,59 +1,60 @@
 import bcrypt from 'bcryptjs';
-import { AuthResponse, LoginRequest, RegisterRequest } from '@jit-campus/shared';
+import { AuthResponse, Department, LoginRequest, Role } from '@jit-campus/shared';
 import { signAuthToken } from '../middleware/auth.middleware';
 import { IUserRepository } from '../repositories';
 import { AppError } from '../utils/errors';
 
+function inferDepartmentFromRoll(rollNumber: string): Department {
+  const upper = rollNumber.toUpperCase();
+  if (upper.includes('CSBS')) return 'CSBS';
+  if (upper.includes('AIDS') || upper.includes('AI')) return 'AI&DS';
+  if (upper.includes('CSE') || upper.includes('CS')) return 'CSE';
+  if (upper.includes('ECE') || upper.includes('EC')) return 'ECE';
+  if (upper.includes('MECH') || upper.includes('ME')) return 'MECH';
+  if (upper.includes('MBA')) return 'MBA';
+  return 'IT';
+}
+
+function inferRoleFromRoll(rollNumber: string): Role {
+  const upper = rollNumber.toUpperCase();
+  if (upper.startsWith('ADMIN')) return 'ADMIN';
+  if (upper.startsWith('HOD')) return 'HOD';
+  if (upper.startsWith('FAC')) return 'FACULTY';
+  return 'STUDENT';
+}
+
 export class AuthService {
   constructor(private readonly userRepo: IUserRepository) {}
 
-  async register(input: RegisterRequest): Promise<AuthResponse> {
-    const existing = await this.userRepo.findByIdentifier(input.rollNumber);
-    if (existing) {
-      throw new AppError(
-        409,
-        'USER_EXISTS',
-        `An account with Roll No '${input.rollNumber}' already exists`
-      );
-    }
+  /**
+   * Signs in using JIT Portal Roll No + Password.
+   * For a first-time Roll No in local companion mode (no separate Create Account step),
+   * initializes the companion session from the Roll No; subsequent logins strictly verify
+   * the stored password hash.
+   */
+  async login(input: LoginRequest): Promise<AuthResponse> {
+    const normalizedRoll = input.rollNumber.trim().toUpperCase();
+    const existing = await this.userRepo.findByIdentifier(normalizedRoll);
 
-    if (input.email) {
-      const existingByEmail = await this.userRepo.findByIdentifier(input.email);
-      if (existingByEmail) {
-        throw new AppError(409, 'USER_EXISTS', 'An account with this email already exists');
+    if (existing) {
+      const valid = await bcrypt.compare(input.password, existing.passwordHash);
+      if (!valid) {
+        throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid Roll No or password');
       }
+      const { passwordHash: _pw, ...user } = existing;
+      return { token: signAuthToken(user), user };
     }
 
     const passwordHash = await bcrypt.hash(input.password, 10);
     const created = await this.userRepo.create({
-      rollNumber: input.rollNumber.trim().toUpperCase(),
-      email: input.email,
+      rollNumber: normalizedRoll,
       passwordHash,
-      name: input.name.trim(),
-      role: input.role,
-      department: input.department,
-      registerNumber: input.registerNumber?.trim(),
-      employeeId: input.employeeId?.trim(),
+      name: normalizedRoll,
+      role: inferRoleFromRoll(normalizedRoll),
+      department: inferDepartmentFromRoll(normalizedRoll),
     });
 
     const { passwordHash: _pw, ...user } = created;
-    const token = signAuthToken(user);
-    return { token, user };
-  }
-
-  async login(input: LoginRequest): Promise<AuthResponse> {
-    const stored = await this.userRepo.findByIdentifier(input.rollNumber);
-    if (!stored) {
-      throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid Roll No or password');
-    }
-
-    const valid = await bcrypt.compare(input.password, stored.passwordHash);
-    if (!valid) {
-      throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid Roll No or password');
-    }
-
-    const { passwordHash: _pw, ...user } = stored;
-    const token = signAuthToken(user);
-    return { token, user };
+    return { token: signAuthToken(user), user };
   }
 }

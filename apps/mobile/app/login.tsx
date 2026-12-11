@@ -8,17 +8,13 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { DEPARTMENTS, Department } from '@jit-campus/shared';
 import { extractErrorMessage } from '../src/api/client';
 import { useAuth } from '../src/context/AuthContext';
 
 export default function LoginScreen() {
-  const { signIn, register } = useAuth();
-  const [mode, setMode] = useState<'LOGIN' | 'REGISTER'>('LOGIN');
+  const { signIn } = useAuth();
   const [rollNumber, setRollNumber] = useState('');
   const [password, setPassword] = useState('');
-  const [name, setName] = useState('');
-  const [department, setDepartment] = useState<Department>('IT');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,53 +30,19 @@ export default function LoginScreen() {
     }
   };
 
-  const handleRegister = async () => {
-    setSubmitting(true);
-    setError(null);
-    try {
-      await register({
-        rollNumber,
-        password,
-        name,
-        department,
-        role: 'STUDENT',
-      });
-    } catch (err) {
-      setError(extractErrorMessage(err));
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.hero}>
         <Text style={styles.brand}>JIT Campus+</Text>
         <Text style={styles.subtitle}>
-          Jeppiaar Institute of Technology • Real Portal Companion
+          Jeppiaar Institute of Technology • Portable Portal Companion
         </Text>
       </View>
 
-      <View style={styles.modeRow}>
-        <TouchableOpacity
-          style={[styles.modeBtn, mode === 'LOGIN' && styles.modeBtnActive]}
-          onPress={() => setMode('LOGIN')}
-        >
-          <Text style={[styles.modeText, mode === 'LOGIN' && styles.modeTextActive]}>Sign In</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.modeBtn, mode === 'REGISTER' && styles.modeBtnActive]}
-          onPress={() => setMode('REGISTER')}
-        >
-          <Text style={[styles.modeText, mode === 'REGISTER' && styles.modeTextActive]}>
-            Create Account
-          </Text>
-        </TouchableOpacity>
-      </View>
-
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>
-          {mode === 'LOGIN' ? 'Sign In with Roll No' : 'Create Student Account'}
+        <Text style={styles.cardTitle}>JIT Portal Sign In</Text>
+        <Text style={styles.helperText}>
+          Sign in with your existing college Roll No & Password.
         </Text>
         {error && <Text style={styles.errorText}>{error}</Text>}
 
@@ -91,32 +53,6 @@ export default function LoginScreen() {
           autoCapitalize="characters"
           placeholder="Roll No (e.g. 22IT014)"
         />
-
-        {mode === 'REGISTER' && (
-          <>
-            <TextInput
-              style={styles.input}
-              value={name}
-              onChangeText={setName}
-              placeholder="Full Name"
-            />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }}>
-              {DEPARTMENTS.map((dept) => (
-                <TouchableOpacity
-                  key={dept}
-                  style={[styles.deptChip, department === dept && styles.deptChipActive]}
-                  onPress={() => setDepartment(dept)}
-                >
-                  <Text
-                    style={[styles.deptText, department === dept && styles.deptTextActive]}
-                  >
-                    {dept}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </>
-        )}
 
         <TextInput
           style={styles.input}
@@ -129,14 +65,12 @@ export default function LoginScreen() {
         <TouchableOpacity
           style={styles.primaryBtn}
           disabled={submitting}
-          onPress={mode === 'LOGIN' ? handleLogin : handleRegister}
+          onPress={handleLogin}
         >
           {submitting ? (
             <ActivityIndicator color="#ffffff" />
           ) : (
-            <Text style={styles.primaryBtnText}>
-              {mode === 'LOGIN' ? 'Sign In' : 'Create Account'}
-            </Text>
+            <Text style={styles.primaryBtnText}>Sign In</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -167,17 +101,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginTop: 4,
   },
-  modeRow: { flexDirection: 'row', gap: 8 },
-  modeBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 8,
-    backgroundColor: '#e2e8f0',
-    alignItems: 'center',
-  },
-  modeBtnActive: { backgroundColor: '#0f766e' },
-  modeText: { fontWeight: '700', color: '#334155', fontSize: 13 },
-  modeTextActive: { color: '#ffffff' },
   card: {
     backgroundColor: '#ffffff',
     borderRadius: 12,
@@ -191,6 +114,10 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#0f172a',
   },
+  helperText: {
+    fontSize: 12,
+    color: '#64748b',
+  },
   input: {
     borderWidth: 1,
     borderColor: '#cbd5e1',
@@ -199,17 +126,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     backgroundColor: '#ffffff',
   },
-  deptChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    marginRight: 6,
-  },
-  deptChipActive: { backgroundColor: '#0f766e', borderColor: '#0f766e' },
-  deptText: { fontSize: 12, fontWeight: '600', color: '#334155' },
-  deptTextActive: { color: '#ffffff' },
   primaryBtn: {
     backgroundColor: '#0f766e',
     borderRadius: 8,

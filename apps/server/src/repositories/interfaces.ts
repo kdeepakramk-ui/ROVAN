@@ -23,6 +23,10 @@ export interface IUserRepository {
   findByIdentifier(identifier: string): Promise<StoredUser | null>;
   findById(id: string): Promise<StoredUser | null>;
   create(user: Omit<StoredUser, 'id'>): Promise<StoredUser>;
+  updateProfileMeta(
+    id: string,
+    patch: Partial<Pick<User, 'name' | 'department' | 'registerNumber' | 'email'>>
+  ): Promise<User | null>;
   listPublicUsers(): Promise<User[]>;
 }
 

@@ -92,6 +92,27 @@ export function createPrismaRepositories(prisma: PrismaClient): RepositoryContai
         employeeId: row.employeeId ?? undefined,
       };
     },
+    async updateProfileMeta(id, patch) {
+      const row = await prisma.user.update({
+        where: { id },
+        data: {
+          ...(patch.name ? { name: patch.name } : {}),
+          ...(patch.department ? { department: patch.department } : {}),
+          ...(patch.registerNumber ? { registerNumber: patch.registerNumber } : {}),
+          ...(patch.email ? { email: patch.email.toLowerCase() } : {}),
+        },
+      });
+      return {
+        id: row.id,
+        rollNumber: row.rollNumber,
+        email: row.email ?? undefined,
+        name: row.name,
+        role: row.role as Role,
+        department: row.department as Department,
+        registerNumber: row.registerNumber ?? undefined,
+        employeeId: row.employeeId ?? undefined,
+      };
+    },
     async listPublicUsers() {
       const rows = await prisma.user.findMany();
       return rows.map((row) => ({

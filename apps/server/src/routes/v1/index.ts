@@ -35,7 +35,7 @@ export function createV1Router(
   router.use('/checkins', createCheckInRouter(new CheckInService(repos.checkIns)));
   router.use('/helpdesk', createHelpDeskRouter(new HelpDeskService(repos.helpDesk)));
   router.use('/circulars', createCircularsRouter(new CircularService(repos.circulars)));
-  router.use('/bridge', createBridgeRouter(collegeAdapter));
+  router.use('/bridge', createBridgeRouter(collegeAdapter, repos.users));
 
   return router;
 }

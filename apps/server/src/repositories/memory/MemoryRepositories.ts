@@ -71,6 +71,16 @@ export function createMemoryRepositories(initial: MemorySeedInput = {}): Reposit
       store.users.push(created);
       return created;
     },
+    async updateProfileMeta(id, patch) {
+      const target = store.users.find((u) => u.id === id);
+      if (!target) return null;
+      if (patch.name) target.name = patch.name;
+      if (patch.department) target.department = patch.department;
+      if (patch.registerNumber) target.registerNumber = patch.registerNumber;
+      if (patch.email) target.email = patch.email.toLowerCase();
+      const { passwordHash: _pw, ...user } = target;
+      return user;
+    },
     async listPublicUsers() {
       return store.users.map(({ passwordHash: _pw, ...user }) => user);
     },

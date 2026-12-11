@@ -10,7 +10,6 @@ import {
   HelpDeskTicket,
   LeaveRequest,
   PortalSyncPayload,
-  RegisterRequest,
   ReviewLeaveRequestInput,
   TicketComment,
 } from '@jit-campus/shared';
@@ -66,13 +65,6 @@ export class WidgetApiClient {
       throw new Error(json.error?.message ?? `Request failed (${res.status})`);
     }
     return json.data;
-  }
-
-  register(input: RegisterRequest): Promise<AuthResponse> {
-    return this.request<AuthResponse>('/auth/register', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
   }
 
   login(rollNumber: string, password: string): Promise<AuthResponse> {

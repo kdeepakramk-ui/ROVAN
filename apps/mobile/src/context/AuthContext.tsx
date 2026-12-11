@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { RegisterRequest, User } from '@jit-campus/shared';
+import { User } from '@jit-campus/shared';
 import {
   clearStoredJwt,
   getStoredJwt,
@@ -11,7 +11,6 @@ interface AuthContextValue {
   user: User | null;
   loading: boolean;
   signIn: (rollNumber: string, password: string) => Promise<void>;
-  register: (input: RegisterRequest) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -49,19 +48,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(auth.user);
   }, []);
 
-  const register = useCallback(async (input: RegisterRequest) => {
-    const auth = await mobileApi.register(input);
-    await saveStoredJwt(auth.token);
-    setUser(auth.user);
-  }, []);
-
   const signOut = useCallback(async () => {
     await clearStoredJwt();
     setUser(null);
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, signIn, register, signOut }}>
+    <AuthContext.Provider value={{ user, loading, signIn, signOut }}>
       {children}
     </AuthContext.Provider>
   );

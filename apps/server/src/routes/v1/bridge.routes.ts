@@ -3,6 +3,7 @@ import { PortalSyncPayloadSchema } from '@jit-campus/shared';
 import { ICollegeDataAdapter } from '../../adapters/CollegeDataAdapter';
 import { authenticateJWT } from '../../middleware/auth.middleware';
 import { validateBody } from '../../middleware/validate.middleware';
+import { IUserRepository } from '../../repositories';
 import { AppError } from '../../utils/errors';
 
 function resolveTargetUserId(req: Request): string {
@@ -18,7 +19,10 @@ function resolveTargetUserId(req: Request): string {
   return requestedUserId;
 }
 
-export function createBridgeRouter(adapter: ICollegeDataAdapter): Router {
+export function createBridgeRouter(
+  adapter: ICollegeDataAdapter,
+  userRepo?: IUserRepository
+): Router {
   const router = Router();
 
   router.use(authenticateJWT);
@@ -103,6 +107,14 @@ export function createBridgeRouter(adapter: ICollegeDataAdapter): Router {
         );
       }
       const result = await adapter.syncFromPortal(req.user!, req.body);
+      if (userRepo && req.body.profile) {
+        await userRepo.updateProfileMeta(req.user!.id, {
+          name: req.body.profile.fullName,
+          department: req.body.profile.department,
+          registerNumber: req.body.profile.registerNumber,
+          email: req.body.profile.officialEmail,
+        });
+      }
       res.json({
         success: true,
         data: result,

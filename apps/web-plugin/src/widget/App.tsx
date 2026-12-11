@@ -9,7 +9,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { DEPARTMENTS, Department, Role, User } from '@jit-campus/shared';
+import { User } from '@jit-campus/shared';
 import { WidgetApiClient } from './api';
 import { AttendanceMarginTab } from './components/AttendanceMarginTab';
 import { CircularsTab } from './components/CircularsTab';
@@ -18,20 +18,15 @@ import { LeaveOdTab } from './components/LeaveOdTab';
 import { collectPortalDataFromDom } from './portalCollector';
 
 type TabKey = 'CIRCULARS' | 'LEAVE_OD' | 'HELPDESK' | 'MARGIN';
-type AuthMode = 'LOGIN' | 'REGISTER';
 
 export const App: React.FC = () => {
   const api = useMemo(() => new WidgetApiClient(), []);
   const [open, setOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<TabKey>('CIRCULARS');
-  const [authMode, setAuthMode] = useState<AuthMode>('LOGIN');
   const [user, setUser] = useState<User | null>(null);
 
   const [rollNumber, setRollNumber] = useState('');
   const [password, setPassword] = useState('');
-  const [name, setName] = useState('');
-  const [department, setDepartment] = useState<Department>('IT');
-  const [role, setRole] = useState<Role>('STUDENT');
 
   const [authError, setAuthError] = useState<string | null>(null);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
@@ -50,6 +45,20 @@ export const App: React.FC = () => {
     }
   }, [api]);
 
+  const syncActivePortal = async (loggedInUser: User) => {
+    const collected = collectPortalDataFromDom(loggedInUser);
+    if (collected.isLoginPage) {
+      return;
+    }
+    const res = await api.syncPortalData(collected.payload);
+    setSyncVersion((v) => v + 1);
+    if (collected.foundSubjects > 0) {
+      setSyncMessage(`Synced ${collected.foundSubjects} subject(s) from ${collected.host}.`);
+    } else if (res.syncedModules.length > 0) {
+      setSyncMessage(`Synced portal session from ${collected.host}.`);
+    }
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoadingAuth(true);
@@ -59,36 +68,17 @@ export const App: React.FC = () => {
       api.setToken(auth.token);
       setUser(auth.user);
       setPassword('');
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Login failed');
-    } finally {
-      setLoadingAuth(false);
-    }
-  };
-
-  const handleRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoadingAuth(true);
-    setAuthError(null);
-    try {
-      const auth = await api.register({
-        rollNumber,
-        password,
-        name,
-        department,
-        role,
+      await syncActivePortal(auth.user).catch(() => {
+        // Portal DOM sync is optional on non-portal hosts
       });
-      api.setToken(auth.token);
-      setUser(auth.user);
-      setPassword('');
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Registration failed');
+      setAuthError(err instanceof Error ? err.message : 'Sign in failed');
     } finally {
       setLoadingAuth(false);
     }
   };
 
-  const handleSyncFromPortal = async () => {
+  const handleManualSync = async () => {
     if (!user) return;
     setSyncMessage(null);
     setAuthError(null);
@@ -96,17 +86,13 @@ export const App: React.FC = () => {
       const collected = collectPortalDataFromDom(user);
       if (collected.isLoginPage) {
         setSyncMessage(
-          'Portal login form detected. Sign in on jitsriperumbudur.org first, then click Sync.'
+          'Portal login form detected. Sign in on jitsriperumbudur.org first, then click Sync Portal.'
         );
         return;
       }
-      const res = await api.syncPortalData(collected.payload);
-      setSyncVersion((v) => v + 1);
-      setSyncMessage(
-        collected.foundSubjects > 0
-          ? `Synced ${collected.foundSubjects} subject(s) from ${collected.host}.`
-          : `Synced profile from ${collected.host} (${res.syncedModules.join(', ')}).`
-      );
+      await syncActivePortal(user);
+      const updatedUser = await api.getMe();
+      setUser(updatedUser);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Portal sync failed');
     }
@@ -144,7 +130,7 @@ export const App: React.FC = () => {
               <div>
                 <h2 className="jit-header-title">JIT Campus+</h2>
                 <p className="jit-header-sub">
-                  Jeppiaar Institute of Technology • Live Portal Companion
+                  Jeppiaar Institute of Technology • Redesigned Portal View
                 </p>
               </div>
               <button
@@ -161,119 +147,36 @@ export const App: React.FC = () => {
               <div className="jit-body">
                 {authError && <div className="jit-error">{authError}</div>}
 
-                <div className="jit-chips">
+                <form className="jit-card jit-form" onSubmit={handleLogin}>
+                  <h3>JIT Portal Sign In</h3>
+                  <div className="jit-muted">
+                    Use your official JIT Portal <strong>Roll No</strong> and{' '}
+                    <strong>Password</strong> (<code>jitsriperumbudur.org/studentlogin/</code>).
+                  </div>
+                  <input
+                    type="text"
+                    className="jit-input"
+                    value={rollNumber}
+                    onChange={(e) => setRollNumber(e.target.value)}
+                    placeholder="Roll No (e.g. 22IT014)"
+                    required
+                  />
+                  <input
+                    type="password"
+                    className="jit-input"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Password"
+                    required
+                  />
                   <button
-                    type="button"
-                    className={`jit-chip ${authMode === 'LOGIN' ? 'active' : ''}`}
-                    onClick={() => {
-                      setAuthMode('LOGIN');
-                      setAuthError(null);
-                    }}
+                    type="submit"
+                    className="jit-btn jit-btn-primary"
+                    disabled={loadingAuth}
                   >
-                    Sign In
+                    {loadingAuth ? 'Signing in...' : 'Sign In'}
                   </button>
-                  <button
-                    type="button"
-                    className={`jit-chip ${authMode === 'REGISTER' ? 'active' : ''}`}
-                    onClick={() => {
-                      setAuthMode('REGISTER');
-                      setAuthError(null);
-                    }}
-                  >
-                    Create Account
-                  </button>
-                </div>
-
-                {authMode === 'LOGIN' ? (
-                  <form className="jit-card jit-form" onSubmit={handleLogin}>
-                    <h3>Sign In with Roll No</h3>
-                    <div className="jit-muted">
-                      Enter your JIT Roll No and password to connect and sync real data from{' '}
-                      <code>jitsriperumbudur.org/studentlogin/</code>.
-                    </div>
-                    <input
-                      type="text"
-                      className="jit-input"
-                      value={rollNumber}
-                      onChange={(e) => setRollNumber(e.target.value)}
-                      placeholder="Roll No (e.g. 22IT014)"
-                      required
-                    />
-                    <input
-                      type="password"
-                      className="jit-input"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Password"
-                      required
-                    />
-                    <button
-                      type="submit"
-                      className="jit-btn jit-btn-primary"
-                      disabled={loadingAuth}
-                    >
-                      {loadingAuth ? 'Signing in...' : 'Sign In'}
-                    </button>
-                  </form>
-                ) : (
-                  <form className="jit-card jit-form" onSubmit={handleRegister}>
-                    <h3>Create Account</h3>
-                    <input
-                      type="text"
-                      className="jit-input"
-                      value={rollNumber}
-                      onChange={(e) => setRollNumber(e.target.value)}
-                      placeholder="Roll No / Employee ID"
-                      required
-                    />
-                    <input
-                      type="text"
-                      className="jit-input"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="Full Name"
-                      required
-                    />
-                    <div className="jit-row">
-                      <select
-                        className="jit-select"
-                        value={department}
-                        onChange={(e) => setDepartment(e.target.value as Department)}
-                      >
-                        {DEPARTMENTS.map((d) => (
-                          <option key={d} value={d}>
-                            {d}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        className="jit-select"
-                        value={role}
-                        onChange={(e) => setRole(e.target.value as Role)}
-                      >
-                        <option value="STUDENT">STUDENT</option>
-                        <option value="FACULTY">FACULTY</option>
-                        <option value="HOD">HOD</option>
-                        <option value="ADMIN">ADMIN</option>
-                      </select>
-                    </div>
-                    <input
-                      type="password"
-                      className="jit-input"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Password (min 4 chars)"
-                      required
-                    />
-                    <button
-                      type="submit"
-                      className="jit-btn jit-btn-primary"
-                      disabled={loadingAuth}
-                    >
-                      {loadingAuth ? 'Creating...' : 'Create Account'}
-                    </button>
-                  </form>
-                )}
+                </form>
               </div>
             ) : (
               <>
@@ -289,8 +192,8 @@ export const App: React.FC = () => {
                       type="button"
                       className="jit-btn jit-btn-secondary"
                       style={{ padding: '4px 8px' }}
-                      onClick={handleSyncFromPortal}
-                      title="Collect real data from current JIT portal tab"
+                      onClick={handleManualSync}
+                      title="Collect live data from current JIT portal page"
                     >
                       <RefreshCw size={12} />
                       <span>Sync Portal</span>

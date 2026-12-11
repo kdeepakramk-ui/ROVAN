@@ -29,7 +29,7 @@ This repository is an npm-workspaces TypeScript monorepo for an unofficial colle
    - Compiled output must produce a self-contained IIFE bundle (`dist/jit-campus-widget.js`) alongside `dist/manifest.json` so it can be loaded directly as an unpacked Manifest V3 Chrome Extension.
 
 5. **Security & RBAC:**
-   - Every `/api/v1/*` route (except `/api/v1/auth/login`, `/api/v1/auth/register`, and `/api/v1/health`) must require `authenticateJWT` middleware.
+   - Every `/api/v1/*` route (except `/api/v1/auth/login` and `/api/v1/health`) must require `authenticateJWT` middleware.
    - Mutating approval/admin routes must enforce `requireRole(...)` checks.
 
 ## 3. Verification & Build Commands

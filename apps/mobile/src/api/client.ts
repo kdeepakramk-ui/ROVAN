@@ -13,7 +13,6 @@ import {
   GeoCheckInRecord,
   HelpDeskTicket,
   LeaveRequest,
-  RegisterRequest,
   StudentProfile,
   TicketComment,
   User,
@@ -80,11 +79,6 @@ export function extractErrorMessage(err: unknown): string {
 }
 
 export const mobileApi = {
-  async register(input: RegisterRequest): Promise<AuthResponse> {
-    const { data } = await apiClient.post<ApiResponse<AuthResponse>>('/auth/register', input);
-    return unwrap(data);
-  },
-
   async login(rollNumber: string, password: string): Promise<AuthResponse> {
     const { data } = await apiClient.post<ApiResponse<AuthResponse>>('/auth/login', {
       rollNumber,
