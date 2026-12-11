@@ -32,8 +32,6 @@ const MOCK_PROFILE_HTML = `
     <tr><td>Register No</td><td>210622205042</td></tr>
     <tr><td>Department</td><td>Information Technology</td></tr>
     <tr><td>Semester</td><td>6</td></tr>
-    <tr><td>Section</td><td>A</td></tr>
-    <tr><td>Batch</td><td>2022-2026</td></tr>
     <tr><td>Mentor</td><td>Dr. Revathi S</td></tr>
   </table>
 </body></html>`;
@@ -117,6 +115,9 @@ describe('RovanPortalClient (jitsriperumbudur.org/studentlogin/ integration)', (
       .set('Authorization', `Bearer ${token}`);
     expect(profileRes.status).toBe(200);
     expect(profileRes.body.data.fullName).toBe('Karthikeyan R');
+    expect(profileRes.body.data.section).toBeNull();
+    expect(profileRes.body.data.batch).toBeNull();
+    expect(profileRes.body.data.officialEmail).toBeNull();
 
     const attRes = await request(app)
       .get('/api/v1/bridge/attendance')

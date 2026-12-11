@@ -7,6 +7,13 @@ interface ProfileTabProps {
   initialProfile?: StudentProfile | null;
 }
 
+function formatOrNull(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === '') {
+    return 'null';
+  }
+  return String(value);
+}
+
 export const ProfileTab: React.FC<ProfileTabProps> = ({ api, initialProfile }) => {
   const [profile, setProfile] = useState<StudentProfile | null>(initialProfile ?? null);
   const [loading, setLoading] = useState(!initialProfile);
@@ -38,24 +45,34 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({ api, initialProfile }) =
   if (!profile) {
     return (
       <div className="jit-card">
-        <div className="jit-muted">No profile data loaded yet.</div>
+        <div className="jit-muted">null</div>
       </div>
     );
   }
 
   const rows: Array<{ label: string; value: string }> = [
-    { label: 'Full Name', value: profile.fullName },
-    { label: 'Roll No', value: profile.rollNumber },
-    { label: 'Register No', value: profile.registerNumber || '—' },
-    { label: 'Department', value: profile.department },
-    { label: 'Semester', value: `Semester ${profile.semester}${profile.section ? ` (${profile.section})` : ''}` },
-    { label: 'Batch', value: profile.batch || '—' },
-    { label: 'Regulation', value: profile.regulation || '—' },
-    { label: 'Mentor', value: profile.mentorName || '—' },
-    { label: 'Mode', value: profile.hostelOrDayScholar + (profile.busRoute ? ` (${profile.busRoute})` : '') },
-    { label: 'Email', value: profile.officialEmail },
-    { label: 'Phone', value: profile.phone || '—' },
+    { label: 'Full Name', value: formatOrNull(profile.fullName) },
+    { label: 'Roll No', value: formatOrNull(profile.rollNumber) },
+    { label: 'Register No', value: formatOrNull(profile.registerNumber) },
+    { label: 'Department', value: formatOrNull(profile.department) },
+    {
+      label: 'Semester',
+      value: profile.semester !== null ? `Semester ${profile.semester}` : 'null',
+    },
+    { label: 'Section', value: formatOrNull(profile.section) },
+    { label: 'Batch', value: formatOrNull(profile.batch) },
+    { label: 'Regulation', value: formatOrNull(profile.regulation) },
+    { label: 'Mentor', value: formatOrNull(profile.mentorName) },
+    {
+      label: 'Hostel / Day Scholar',
+      value: formatOrNull(profile.hostelOrDayScholar),
+    },
+    { label: 'Bus Route', value: formatOrNull(profile.busRoute) },
+    { label: 'Email', value: formatOrNull(profile.officialEmail) },
+    { label: 'Phone', value: formatOrNull(profile.phone) },
   ];
+
+  const rawEntries = profile.rawFields ? Object.entries(profile.rawFields) : [];
 
   return (
     <div className="jit-form">
@@ -70,14 +87,21 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({ api, initialProfile }) =
         <div style={{ fontSize: 11, color: '#5eead4', fontWeight: 700, letterSpacing: 0.4 }}>
           JEPPIAAR INSTITUTE OF TECHNOLOGY • LIVE PORTAL PROFILE
         </div>
-        <div style={{ fontSize: 18, fontWeight: 700, marginTop: 4 }}>{profile.fullName}</div>
-        <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 2 }}>
-          Roll No: {profile.rollNumber} • Dept: {profile.department}
+        <div style={{ fontSize: 18, fontWeight: 700, marginTop: 4 }}>
+          {formatOrNull(profile.fullName)}
         </div>
+        <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 2 }}>
+          Roll No: {profile.rollNumber} • Dept: {formatOrNull(profile.department)}
+        </div>
+        {profile.sourceUrl && (
+          <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 4 }}>
+            Source: {profile.sourceUrl}
+          </div>
+        )}
       </div>
 
       <div className="jit-card">
-        <h3>Student / Portal Details</h3>
+        <h3>Portal Profile Fields</h3>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
           {rows.map((r) => (
             <div
@@ -91,11 +115,43 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({ api, initialProfile }) =
               }}
             >
               <span className="jit-muted">{r.label}</span>
-              <span style={{ fontWeight: 600, textAlign: 'right' }}>{r.value}</span>
+              <span
+                style={{
+                  fontWeight: 600,
+                  textAlign: 'right',
+                  color: r.value === 'null' ? '#94a3b8' : '#0f172a',
+                  fontFamily: r.value === 'null' ? 'monospace' : 'inherit',
+                }}
+              >
+                {r.value}
+              </span>
             </div>
           ))}
         </div>
       </div>
+
+      {rawEntries.length > 0 && (
+        <div className="jit-card">
+          <h3>Additional Extracted Portal Data</h3>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
+            {rawEntries.map(([k, v]) => (
+              <div
+                key={k}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  borderBottom: '1px solid #f1f5f9',
+                  paddingBottom: 5,
+                  gap: 8,
+                }}
+              >
+                <span className="jit-muted">{k}</span>
+                <span style={{ fontWeight: 600, textAlign: 'right' }}>{v}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -22,13 +22,13 @@ export type SubjectAssessment = z.infer<typeof SubjectAssessmentSchema>;
 
 export const ExamPerformanceSchema = z.object({
   userId: z.string(),
-  registerNumber: z.string(),
-  semester: z.number().int().min(1).max(8),
+  registerNumber: z.string().nullable(),
+  semester: z.number().int().min(1).max(8).nullable(),
   assessmentType: z.enum(['CIA', 'SEA']),
-  academicYear: z.string(),
-  cgpa: z.number().min(0).max(10).optional(),
+  academicYear: z.string().nullable(),
+  cgpa: z.number().min(0).max(10).nullable().optional(),
   subjects: z.array(SubjectAssessmentSchema),
-  lastSyncedAt: z.string(),
+  lastSyncedAt: z.string().nullable(),
 });
 
 export type ExamPerformance = z.infer<typeof ExamPerformanceSchema>;
@@ -49,19 +49,21 @@ export type ExamApplication = z.infer<typeof ExamApplicationSchema>;
 
 export const StudentProfileSchema = z.object({
   userId: z.string(),
-  registerNumber: z.string(),
+  registerNumber: z.string().nullable(),
   rollNumber: z.string(),
-  fullName: z.string(),
-  department: DepartmentSchema,
-  batch: z.string(),
-  regulation: z.string(),
-  semester: z.number().int().min(1).max(8),
-  section: z.string(),
-  mentorName: z.string(),
-  hostelOrDayScholar: z.enum(['HOSTELLER', 'DAY_SCHOLAR']),
-  busRoute: z.string().optional(),
-  officialEmail: z.string().email(),
-  phone: z.string(),
+  fullName: z.string().nullable(),
+  department: DepartmentSchema.nullable(),
+  batch: z.string().nullable(),
+  regulation: z.string().nullable(),
+  semester: z.number().int().min(1).max(8).nullable(),
+  section: z.string().nullable(),
+  mentorName: z.string().nullable(),
+  hostelOrDayScholar: z.enum(['HOSTELLER', 'DAY_SCHOLAR']).nullable(),
+  busRoute: z.string().nullable().optional(),
+  officialEmail: z.string().nullable(),
+  phone: z.string().nullable(),
+  sourceUrl: z.string().nullable().optional(),
+  rawFields: z.record(z.string()).optional(),
 });
 
 export type StudentProfile = z.infer<typeof StudentProfileSchema>;

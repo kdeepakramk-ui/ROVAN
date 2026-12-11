@@ -1,4 +1,3 @@
-import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import {
@@ -14,15 +13,13 @@ import {
 import { createApp } from '../src/app';
 import { createMemoryRepositories } from '../src/repositories/memory/MemoryRepositories';
 
-const TEST_PASSWORD_HASH = bcrypt.hashSync('test-pass-123', 6);
-
 function createTestRepos() {
   return createMemoryRepositories({
     users: [
       {
         id: 'usr-it-1',
         rollNumber: '22IT014',
-        passwordHash: TEST_PASSWORD_HASH,
+        email: null,
         name: 'Test Student IT',
         role: 'STUDENT',
         department: 'IT',
@@ -30,7 +27,7 @@ function createTestRepos() {
       {
         id: 'usr-cse-1',
         rollNumber: '22CS088',
-        passwordHash: TEST_PASSWORD_HASH,
+        email: null,
         name: 'Test Student CSE',
         role: 'STUDENT',
         department: 'CSE',
@@ -38,7 +35,7 @@ function createTestRepos() {
       {
         id: 'usr-fac-1',
         rollNumber: 'FAC104',
-        passwordHash: TEST_PASSWORD_HASH,
+        email: null,
         name: 'Test Faculty',
         role: 'FACULTY',
         department: 'IT',
@@ -48,26 +45,25 @@ function createTestRepos() {
 }
 
 describe('CollegeDataAdapter & Live Portal Sync Bridge', () => {
-  it('LivePortalBridgeAdapter starts clean (empty) and persists real synced portal data', async () => {
+  it('LivePortalBridgeAdapter returns null for un-synced fields and persists real synced portal data', async () => {
     const repos = createTestRepos();
     const app = createApp({ repos });
 
     const loginRes = await request(app).post('/api/v1/auth/login').send({
       rollNumber: '22IT014',
-      password: 'test-pass-123',
+      password: 'portal-password',
     });
     expect(loginRes.status).toBe(200);
     const token = loginRes.body.data.token as string;
 
-    // Starts clean before sync
-    const initialAtt = await request(app)
-      .get('/api/v1/bridge/attendance')
+    const initialProfile = await request(app)
+      .get('/api/v1/bridge/profile')
       .set('Authorization', `Bearer ${token}`);
-    expect(initialAtt.status).toBe(200);
-    expect(initialAtt.body.data.overallTotal).toBe(0);
-    expect(initialAtt.body.data.subjects).toEqual([]);
+    expect(initialProfile.status).toBe(200);
+    expect(initialProfile.body.data.batch).toBeNull();
+    expect(initialProfile.body.data.phone).toBeNull();
+    expect(initialProfile.body.data.officialEmail).toBeNull();
 
-    // Sync real data collected from jitsriperumbudur.org/studentlogin/
     const syncRes = await request(app)
       .post('/api/v1/bridge/sync')
       .set('Authorization', `Bearer ${token}`)
@@ -155,14 +151,14 @@ describe('CollegeDataAdapter & Live Portal Sync Bridge', () => {
           rollNumber: '22IT099',
           fullName: 'Adapter Verification User',
           department: 'IT',
-          batch: '2022-2026',
-          regulation: 'R-2021',
+          batch: null,
+          regulation: null,
           semester: 6,
-          section: 'A',
-          mentorName: 'Mentor',
-          hostelOrDayScholar: 'DAY_SCHOLAR',
-          officialEmail: 'verify@jitsriperumbudur.org',
-          phone: '',
+          section: null,
+          mentorName: null,
+          hostelOrDayScholar: null,
+          officialEmail: null,
+          phone: null,
         };
       },
     };
@@ -170,7 +166,7 @@ describe('CollegeDataAdapter & Live Portal Sync Bridge', () => {
     const app = createApp({ repos, collegeAdapter: customAdapter });
     const loginRes = await request(app).post('/api/v1/auth/login').send({
       rollNumber: '22IT014',
-      password: 'test-pass-123',
+      password: 'portal-password',
     });
     const token = loginRes.body.data.token as string;
 
@@ -198,7 +194,7 @@ describe('CollegeDataAdapter & Live Portal Sync Bridge', () => {
 
     const studentLogin = await request(app).post('/api/v1/auth/login').send({
       rollNumber: '22IT014',
-      password: 'test-pass-123',
+      password: 'portal-password',
     });
     const studentToken = studentLogin.body.data.token as string;
 
@@ -209,7 +205,7 @@ describe('CollegeDataAdapter & Live Portal Sync Bridge', () => {
 
     const facultyLogin = await request(app).post('/api/v1/auth/login').send({
       rollNumber: 'FAC104',
-      password: 'test-pass-123',
+      password: 'portal-password',
     });
     const facultyToken = facultyLogin.body.data.token as string;
 

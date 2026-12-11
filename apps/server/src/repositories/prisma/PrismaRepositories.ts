@@ -43,13 +43,12 @@ export function createPrismaRepositories(prisma: PrismaClient): RepositoryContai
       return {
         id: row.id,
         rollNumber: row.rollNumber,
-        email: row.email ?? undefined,
-        passwordHash: row.passwordHash,
+        email: row.email,
         name: row.name,
         role: row.role as Role,
-        department: row.department as Department,
-        registerNumber: row.registerNumber ?? undefined,
-        employeeId: row.employeeId ?? undefined,
+        department: (row.department as Department) || null,
+        registerNumber: row.registerNumber,
+        employeeId: row.employeeId,
       };
     },
     async findById(id) {
@@ -58,59 +57,65 @@ export function createPrismaRepositories(prisma: PrismaClient): RepositoryContai
       return {
         id: row.id,
         rollNumber: row.rollNumber,
-        email: row.email ?? undefined,
-        passwordHash: row.passwordHash,
+        email: row.email,
         name: row.name,
         role: row.role as Role,
-        department: row.department as Department,
-        registerNumber: row.registerNumber ?? undefined,
-        employeeId: row.employeeId ?? undefined,
+        department: (row.department as Department) || null,
+        registerNumber: row.registerNumber,
+        employeeId: row.employeeId,
       };
     },
-    async create(input) {
-      const row = await prisma.user.create({
-        data: {
-          rollNumber: input.rollNumber.trim().toUpperCase(),
+    async upsertPortalUser(input) {
+      const normalizedRoll = input.rollNumber.trim().toUpperCase();
+      const row = await prisma.user.upsert({
+        where: { rollNumber: normalizedRoll },
+        update: {
+          name: input.name ?? normalizedRoll,
+          department: input.department ?? '',
+          registerNumber: input.registerNumber ?? null,
           email: input.email ? input.email.toLowerCase() : null,
-          passwordHash: input.passwordHash,
-          name: input.name,
+        },
+        create: {
+          rollNumber: normalizedRoll,
+          email: input.email ? input.email.toLowerCase() : null,
+          passwordHash: '',
+          name: input.name ?? normalizedRoll,
           role: input.role,
-          department: input.department,
-          registerNumber: input.registerNumber,
-          employeeId: input.employeeId,
+          department: input.department ?? '',
+          registerNumber: input.registerNumber ?? null,
+          employeeId: input.employeeId ?? null,
         },
       });
       return {
         id: row.id,
         rollNumber: row.rollNumber,
-        email: row.email ?? undefined,
-        passwordHash: row.passwordHash,
+        email: row.email,
         name: row.name,
         role: row.role as Role,
-        department: row.department as Department,
-        registerNumber: row.registerNumber ?? undefined,
-        employeeId: row.employeeId ?? undefined,
+        department: (row.department as Department) || null,
+        registerNumber: row.registerNumber,
+        employeeId: row.employeeId,
       };
     },
     async updateProfileMeta(id, patch) {
       const row = await prisma.user.update({
         where: { id },
         data: {
-          ...(patch.name ? { name: patch.name } : {}),
-          ...(patch.department ? { department: patch.department } : {}),
-          ...(patch.registerNumber ? { registerNumber: patch.registerNumber } : {}),
-          ...(patch.email ? { email: patch.email.toLowerCase() } : {}),
+          ...(patch.name !== undefined ? { name: patch.name ?? '' } : {}),
+          ...(patch.department !== undefined ? { department: patch.department ?? '' } : {}),
+          ...(patch.registerNumber !== undefined ? { registerNumber: patch.registerNumber } : {}),
+          ...(patch.email !== undefined ? { email: patch.email ? patch.email.toLowerCase() : null } : {}),
         },
       });
       return {
         id: row.id,
         rollNumber: row.rollNumber,
-        email: row.email ?? undefined,
+        email: row.email,
         name: row.name,
         role: row.role as Role,
-        department: row.department as Department,
-        registerNumber: row.registerNumber ?? undefined,
-        employeeId: row.employeeId ?? undefined,
+        department: (row.department as Department) || null,
+        registerNumber: row.registerNumber,
+        employeeId: row.employeeId,
       };
     },
     async listPublicUsers() {
@@ -118,12 +123,12 @@ export function createPrismaRepositories(prisma: PrismaClient): RepositoryContai
       return rows.map((row) => ({
         id: row.id,
         rollNumber: row.rollNumber,
-        email: row.email ?? undefined,
+        email: row.email,
         name: row.name,
         role: row.role as Role,
-        department: row.department as Department,
-        registerNumber: row.registerNumber ?? undefined,
-        employeeId: row.employeeId ?? undefined,
+        department: (row.department as Department) || null,
+        registerNumber: row.registerNumber,
+        employeeId: row.employeeId,
       }));
     },
   };
@@ -133,7 +138,7 @@ export function createPrismaRepositories(prisma: PrismaClient): RepositoryContai
       const rows = await prisma.leaveRequest.findMany({
         where: {
           applicantId: filter?.applicantId,
-          department: filter?.department,
+          department: filter?.department ?? undefined,
         },
         orderBy: { createdAt: 'desc' },
       });
@@ -182,9 +187,9 @@ export function createPrismaRepositories(prisma: PrismaClient): RepositoryContai
       const r = await prisma.leaveRequest.create({
         data: {
           applicantId: applicant.id,
-          applicantName: applicant.name,
+          applicantName: applicant.name ?? applicant.rollNumber,
           applicantRole: applicant.role,
-          department: applicant.department,
+          department: applicant.department ?? '',
           type: input.type,
           startDate: input.startDate,
           endDate: input.endDate,
@@ -266,9 +271,9 @@ export function createPrismaRepositories(prisma: PrismaClient): RepositoryContai
       const r = await prisma.geoCheckIn.create({
         data: {
           userId: record.userId,
-          userName: record.userName,
+          userName: record.userName ?? '',
           userRole: record.userRole,
-          department: record.department,
+          department: record.department ?? '',
           latitude: record.latitude,
           longitude: record.longitude,
           distanceMeters: record.distanceMeters,
@@ -285,7 +290,7 @@ export function createPrismaRepositories(prisma: PrismaClient): RepositoryContai
       const rows = await prisma.helpDeskTicket.findMany({
         where: {
           requesterId: filter?.requesterId,
-          department: filter?.department,
+          department: filter?.department ?? undefined,
           status: filter?.status,
         },
         include: { comments: { orderBy: { createdAt: 'asc' } } },
@@ -351,8 +356,8 @@ export function createPrismaRepositories(prisma: PrismaClient): RepositoryContai
         data: {
           ticketNumber,
           requesterId: requester.id,
-          requesterName: requester.name,
-          department: requester.department,
+          requesterName: requester.name ?? requester.rollNumber,
+          department: requester.department ?? '',
           category: input.category,
           priority: input.priority,
           status: 'OPEN',
@@ -420,7 +425,7 @@ export function createPrismaRepositories(prisma: PrismaClient): RepositoryContai
         data: {
           ticketId: existing.id,
           authorId: author.id,
-          authorName: author.name,
+          authorName: author.name ?? '',
           authorRole: author.role,
           message,
         },
@@ -464,7 +469,7 @@ export function createPrismaRepositories(prisma: PrismaClient): RepositoryContai
           title: input.title,
           content: input.content,
           department: input.department,
-          issuedBy: author.name,
+          issuedBy: author.name ?? author.rollNumber,
           authorRole: author.role,
           isPinned: input.isPinned,
         },

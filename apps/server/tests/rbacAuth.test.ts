@@ -1,10 +1,7 @@
-import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { createMemoryRepositories } from '../src/repositories/memory/MemoryRepositories';
-
-const TEST_HASH = bcrypt.hashSync('test-pass-123', 6);
 
 function createTestApp() {
   const repos = createMemoryRepositories({
@@ -12,7 +9,7 @@ function createTestApp() {
       {
         id: 'usr-student-it',
         rollNumber: '22IT014',
-        passwordHash: TEST_HASH,
+        email: null,
         name: 'IT Student',
         role: 'STUDENT',
         department: 'IT',
@@ -20,7 +17,7 @@ function createTestApp() {
       {
         id: 'usr-hod-it',
         rollNumber: 'HODIT01',
-        passwordHash: TEST_HASH,
+        email: null,
         name: 'IT HOD',
         role: 'HOD',
         department: 'IT',
@@ -28,7 +25,7 @@ function createTestApp() {
       {
         id: 'usr-hod-cse',
         rollNumber: 'HODCSE01',
-        passwordHash: TEST_HASH,
+        email: null,
         name: 'CSE HOD',
         role: 'HOD',
         department: 'CSE',
@@ -36,7 +33,7 @@ function createTestApp() {
       {
         id: 'usr-admin',
         rollNumber: 'ADMIN01',
-        passwordHash: TEST_HASH,
+        email: null,
         name: 'Campus Admin',
         role: 'ADMIN',
         department: 'S&H',
@@ -52,30 +49,29 @@ async function loginWithRollNo(
 ): Promise<string> {
   const res = await request(app).post('/api/v1/auth/login').send({
     rollNumber,
-    password: 'test-pass-123',
+    password: 'portal-password',
   });
   expect(res.status).toBe(200);
   return res.body.data.token as string;
 }
 
 describe('Roll No JWT Authentication & RBAC Integration Routes', () => {
-  it('supports direct Roll No portal login without registration and rejects wrong password', async () => {
+  it('rejects unauthenticated requests and wrong password without generating hash values', async () => {
     const app = createTestApp();
 
     const unauth = await request(app).get('/api/v1/leaves');
     expect(unauth.status).toBe(401);
 
-    const firstLogin = await request(app).post('/api/v1/auth/login').send({
-      rollNumber: '22IT055',
+    const okLogin = await request(app).post('/api/v1/auth/login').send({
+      rollNumber: '22IT014',
       password: 'portal-password',
     });
-    expect(firstLogin.status).toBe(200);
-    expect(firstLogin.body.data.user.rollNumber).toBe('22IT055');
-    expect(firstLogin.body.data.user.department).toBe('IT');
-    expect(firstLogin.body.data.token).toBeTruthy();
+    expect(okLogin.status).toBe(200);
+    expect(okLogin.body.data.user.rollNumber).toBe('22IT014');
+    expect(okLogin.body.data.user.passwordHash).toBeUndefined();
 
     const badLogin = await request(app).post('/api/v1/auth/login').send({
-      rollNumber: '22IT055',
+      rollNumber: '22IT014',
       password: 'wrong-password',
     });
     expect(badLogin.status).toBe(401);

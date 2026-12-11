@@ -2,8 +2,9 @@ import { PortalSyncPayload } from '@jit-campus/shared';
 import { AppError } from '../utils/errors';
 import {
   buildSyncPayloadFromPortalPages,
+  extractFrameAndLinkUrls,
   extractHiddenInputs,
-  extractPortalLinks,
+  extractRedirectTargetFromHtml,
 } from './rovanHtmlParser';
 
 export interface RovanLoginResult {
@@ -50,7 +51,7 @@ export class RovanPortalClient {
     url: string,
     jar: CookieJar,
     init: RequestInit = {},
-    maxRedirects = 5
+    maxRedirects = 6
   ): Promise<{ html: string; finalUrl: string; status: number }> {
     let currentUrl = url;
     let currentInit: RequestInit = { ...init, redirect: 'manual' };
@@ -77,6 +78,13 @@ export class RovanPortalClient {
       }
 
       const html = await res.text();
+      const clientRedirect = extractRedirectTargetFromHtml(html, currentUrl);
+      if (clientRedirect && clientRedirect !== currentUrl && !html.includes('name="frmLogin"')) {
+        currentUrl = clientRedirect;
+        currentInit = { method: 'GET', redirect: 'manual' };
+        continue;
+      }
+
       return { html, finalUrl: currentUrl, status: res.status };
     }
 
@@ -108,7 +116,7 @@ export class RovanPortalClient {
       throw new AppError(
         403,
         'PORTAL_CHALLENGE_REQUIRED',
-        'College portal requested browser verification. Log in directly in Chrome and click Sync Portal.'
+        'College portal requested browser verification. Log in directly in Chrome and click Sync.'
       );
     }
 
@@ -117,7 +125,7 @@ export class RovanPortalClient {
       throw new AppError(
         403,
         'PORTAL_CAPTCHA_REQUIRED',
-        'College portal has CAPTCHA enabled. Log in directly at jitsriperumbudur.org/studentlogin/ and click Sync Portal.'
+        'College portal has CAPTCHA enabled. Log in directly at jitsriperumbudur.org/studentlogin/ and click Sync.'
       );
     }
 
@@ -155,24 +163,43 @@ export class RovanPortalClient {
     }
 
     const collectedPages: string[] = [postResult.html];
-    const links = extractPortalLinks(postResult.html, postResult.finalUrl);
-    const priorityLinks = links
-      .filter((l) =>
-        /(profile|student|personal|detail|bio|home|dashboard|attendance)/i.test(
-          `${l.label} ${l.url}`
-        )
+    const discovered = extractFrameAndLinkUrls(postResult.html, postResult.finalUrl);
+    const urlsToVisit = discovered
+      .filter(
+        (item) =>
+          item.isFrame ||
+          /(profile|student|personal|detail|bio|home|dashboard|attendance)/i.test(
+            `${item.label} ${item.url}`
+          )
       )
-      .filter((l) => !/(logout|signout|exit|reset_password)/i.test(l.url))
-      .slice(0, 4);
+      .filter((item) => !/(logout|signout|exit|reset_password)/i.test(item.url))
+      .slice(0, 6);
 
-    for (const link of priorityLinks) {
+    for (const target of urlsToVisit) {
       try {
-        const subPage = await this.fetchWithCookies(link.url, jar);
+        const subPage = await this.fetchWithCookies(target.url, jar);
         if (!subPage.html.includes('name="frmLogin"')) {
           collectedPages.push(subPage.html);
+          // If a frame/menu page contains profile/attendance links, follow one level deeper
+          const nested = extractFrameAndLinkUrls(subPage.html, subPage.finalUrl)
+            .filter((n) =>
+              /(profile|student|personal|detail|bio|attendance)/i.test(`${n.label} ${n.url}`)
+            )
+            .filter((n) => !/(logout|signout|exit|reset_password)/i.test(n.url))
+            .slice(0, 3);
+          for (const nestedTarget of nested) {
+            try {
+              const nestedPage = await this.fetchWithCookies(nestedTarget.url, jar);
+              if (!nestedPage.html.includes('name="frmLogin"')) {
+                collectedPages.push(nestedPage.html);
+              }
+            } catch {
+              // ignore optional nested failure
+            }
+          }
         }
       } catch {
-        // Ignore optional sub-page fetch failures
+        // ignore optional sub-page failure
       }
     }
 

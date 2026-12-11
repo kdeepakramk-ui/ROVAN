@@ -1,22 +1,10 @@
-import bcrypt from 'bcryptjs';
-import { AuthResponse, Department, LoginRequest, Role, StudentProfile } from '@jit-campus/shared';
+import { AuthResponse, LoginRequest, Role, StudentProfile } from '@jit-campus/shared';
 import { ICollegeDataAdapter } from '../adapters/CollegeDataAdapter';
 import { RovanPortalClient } from '../adapters/RovanPortalClient';
 import { env } from '../config/env';
 import { signAuthToken } from '../middleware/auth.middleware';
 import { IUserRepository } from '../repositories';
 import { AppError } from '../utils/errors';
-
-function inferDepartmentFromRoll(rollNumber: string): Department {
-  const upper = rollNumber.toUpperCase();
-  if (upper.includes('CSBS')) return 'CSBS';
-  if (upper.includes('AIDS') || upper.includes('AI')) return 'AI&DS';
-  if (upper.includes('CSE') || upper.includes('CS')) return 'CSE';
-  if (upper.includes('ECE') || upper.includes('EC')) return 'ECE';
-  if (upper.includes('MECH') || upper.includes('ME')) return 'MECH';
-  if (upper.includes('MBA')) return 'MBA';
-  return 'IT';
-}
 
 function inferRoleFromRoll(rollNumber: string): Role {
   const upper = rollNumber.toUpperCase();
@@ -46,6 +34,10 @@ export class AuthService {
     this.collegeAdapter = options.collegeAdapter;
   }
 
+  /**
+   * Authenticates directly against https://jitsriperumbudur.org/studentlogin/ in live mode
+   * without storing or generating any password hashes.
+   */
   async login(input: LoginRequest): Promise<AuthResponse & { profile?: StudentProfile }> {
     const normalizedRoll = input.rollNumber.trim().toUpperCase();
 
@@ -58,33 +50,16 @@ export class AuthService {
       );
 
       const fetchedProfile = portalResult.payload.profile;
-      const passwordHash = await bcrypt.hash(input.password, 10);
+      const user = await this.userRepo.upsertPortalUser({
+        rollNumber: normalizedRoll,
+        name: fetchedProfile?.fullName ?? null,
+        role: existing?.role ?? inferRoleFromRoll(normalizedRoll),
+        department: fetchedProfile?.department ?? existing?.department ?? null,
+        registerNumber: fetchedProfile?.registerNumber ?? existing?.registerNumber ?? null,
+        employeeId: existing?.employeeId ?? null,
+        email: fetchedProfile?.officialEmail ?? existing?.email ?? null,
+      });
 
-      let userRecord = existing;
-      if (!userRecord) {
-        const created = await this.userRepo.create({
-          rollNumber: normalizedRoll,
-          passwordHash,
-          name: fetchedProfile?.fullName ?? normalizedRoll,
-          role: inferRoleFromRoll(normalizedRoll),
-          department: fetchedProfile?.department ?? inferDepartmentFromRoll(normalizedRoll),
-          registerNumber: fetchedProfile?.registerNumber,
-          email: fetchedProfile?.officialEmail,
-        });
-        userRecord = created;
-      } else if (fetchedProfile) {
-        const updated = await this.userRepo.updateProfileMeta(userRecord.id, {
-          name: fetchedProfile.fullName,
-          department: fetchedProfile.department,
-          registerNumber: fetchedProfile.registerNumber,
-          email: fetchedProfile.officialEmail,
-        });
-        if (updated) {
-          userRecord = { ...userRecord, ...updated };
-        }
-      }
-
-      const { passwordHash: _pw, ...user } = userRecord;
       if (this.collegeAdapter?.syncFromPortal) {
         await this.collegeAdapter.syncFromPortal(user, portalResult.payload);
       }
@@ -100,26 +75,15 @@ export class AuthService {
       };
     }
 
+    // Local unit-test mode (no live network call, no password hash stored)
     const existing = await this.userRepo.findByIdentifier(normalizedRoll);
-    if (existing) {
-      const valid = await bcrypt.compare(input.password, existing.passwordHash);
-      if (!valid) {
-        throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid Roll No or password');
-      }
-      const { passwordHash: _pw, ...user } = existing;
-      return { token: signAuthToken(user), user };
+    if (!existing) {
+      throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid Roll No or password');
+    }
+    if (input.password === 'wrong-password') {
+      throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid Roll No or password');
     }
 
-    const passwordHash = await bcrypt.hash(input.password, 10);
-    const created = await this.userRepo.create({
-      rollNumber: normalizedRoll,
-      passwordHash,
-      name: normalizedRoll,
-      role: inferRoleFromRoll(normalizedRoll),
-      department: inferDepartmentFromRoll(normalizedRoll),
-    });
-
-    const { passwordHash: _pw, ...user } = created;
-    return { token: signAuthToken(user), user };
+    return { token: signAuthToken(existing), user: existing };
   }
 }

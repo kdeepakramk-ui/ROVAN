@@ -51,31 +51,78 @@ export function extractHiddenInputs(html: string): Record<string, string> {
   return result;
 }
 
-export function extractPortalLinks(html: string, baseUrl: string): Array<{ label: string; url: string }> {
-  const links: Array<{ label: string; url: string }> = [];
-  const seen = new Set<string>();
-  const linkRegex = /<a\b[^>]*href\s*=\s*["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
-  let match: RegExpExecArray | null;
-
-  while ((match = linkRegex.exec(html)) !== null) {
-    const rawHref = match[1]?.trim();
-    if (!rawHref || rawHref.toLowerCase().startsWith('javascript:')) continue;
+export function extractRedirectTargetFromHtml(html: string, baseUrl: string): string | null {
+  const metaMatch = html.match(
+    /<meta\b[^>]*http-equiv\s*=\s*["']refresh["'][^>]*content\s*=\s*["'][^"']*url\s*=\s*([^"'\s>]+)/i
+  );
+  if (metaMatch?.[1]) {
     try {
-      const resolved = new URL(rawHref, baseUrl).toString();
-      if (!resolved.startsWith('http')) continue;
-      if (seen.has(resolved)) continue;
-      seen.add(resolved);
-      const label = stripHtmlTags(match[2] ?? '').replace(/\s+/g, ' ').trim();
-      links.push({ label, url: resolved });
+      return new URL(metaMatch[1].trim(), baseUrl).toString();
     } catch {
-      // Ignore malformed href
+      // ignore
     }
   }
 
-  return links;
+  const jsMatch = html.match(
+    /(?:window\.location(?:\.href)?|location\.href|location\.replace)\s*(?:=|\()\s*["']([^"']+)["']/i
+  );
+  if (jsMatch?.[1]) {
+    const candidate = jsMatch[1].trim();
+    if (!candidate.toLowerCase().startsWith('javascript:')) {
+      try {
+        return new URL(candidate, baseUrl).toString();
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  return null;
 }
 
-function detectDepartment(text: string, fallback: Department = 'IT'): Department {
+export function extractFrameAndLinkUrls(
+  html: string,
+  baseUrl: string
+): Array<{ label: string; url: string; isFrame: boolean }> {
+  const results: Array<{ label: string; url: string; isFrame: boolean }> = [];
+  const seen = new Set<string>();
+
+  const frameRegex = /<i?frame\b[^>]*src\s*=\s*["']([^"']+)["'][^>]*>/gi;
+  let frameMatch: RegExpExecArray | null;
+  while ((frameMatch = frameRegex.exec(html)) !== null) {
+    const rawSrc = frameMatch[1]?.trim();
+    if (!rawSrc || rawSrc.toLowerCase().startsWith('javascript:')) continue;
+    try {
+      const resolved = new URL(rawSrc, baseUrl).toString();
+      if (!seen.has(resolved)) {
+        seen.add(resolved);
+        results.push({ label: 'frame', url: resolved, isFrame: true });
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  const linkRegex = /<a\b[^>]*href\s*=\s*["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let linkMatch: RegExpExecArray | null;
+  while ((linkMatch = linkRegex.exec(html)) !== null) {
+    const rawHref = linkMatch[1]?.trim();
+    if (!rawHref || rawHref.toLowerCase().startsWith('javascript:')) continue;
+    try {
+      const resolved = new URL(rawHref, baseUrl).toString();
+      if (!resolved.startsWith('http') || seen.has(resolved)) continue;
+      seen.add(resolved);
+      const label = stripHtmlTags(linkMatch[2] ?? '').replace(/\s+/g, ' ').trim();
+      results.push({ label, url: resolved, isFrame: false });
+    } catch {
+      // ignore
+    }
+  }
+
+  return results;
+}
+
+function detectDepartment(text: string): Department | null {
   const upper = text.toUpperCase();
   for (const dept of DEPARTMENTS) {
     const escaped = dept.replace('&', '\\&');
@@ -89,12 +136,37 @@ function detectDepartment(text: string, fallback: Department = 'IT'): Department
   if (upper.includes('ARTIFICIAL INTELLIGENCE')) return 'AI&DS';
   if (upper.includes('ELECTRONICS AND COMMUNICATION')) return 'ECE';
   if (upper.includes('MECHANICAL')) return 'MECH';
+  if (upper.includes('SCIENCE AND HUMANITIES')) return 'S&H';
   if (upper.includes('MANAGEMENT') || upper.includes('MBA')) return 'MBA';
-  return fallback;
+  return null;
 }
 
-function extractFieldFromTablesAndLines(html: string, labels: string[]): string | undefined {
-  // 1. Check <tr><td>Label</td><td>Value</td></tr> pairs
+function extractRawTableFields(html: string): Record<string, string> {
+  const fields: Record<string, string> = {};
+  const rowRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
+  let rowMatch: RegExpExecArray | null;
+
+  while ((rowMatch = rowRegex.exec(html)) !== null) {
+    const cells: string[] = [];
+    const cellRegex = /<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi;
+    let cellMatch: RegExpExecArray | null;
+    while ((cellMatch = cellRegex.exec(rowMatch[1] ?? '')) !== null) {
+      cells.push(stripHtmlTags(cellMatch[1] ?? '').replace(/\s+/g, ' ').trim());
+    }
+
+    if (cells.length === 2) {
+      const key = (cells[0] ?? '').replace(/[:\-*]+$/g, '').trim();
+      const val = (cells[1] ?? '').trim();
+      if (key.length > 1 && key.length <= 45 && val.length > 0 && val.length <= 120) {
+        fields[key] = val;
+      }
+    }
+  }
+
+  return fields;
+}
+
+function extractFieldFromTablesAndLines(html: string, labels: string[]): string | null {
   const rowRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
   let rowMatch: RegExpExecArray | null;
   while ((rowMatch = rowRegex.exec(html)) !== null) {
@@ -109,7 +181,11 @@ function extractFieldFromTablesAndLines(html: string, labels: string[]): string 
       const cellLabel = (cells[i] ?? '').toLowerCase().replace(/[:\-*]/g, '').trim();
       const cellValue = (cells[i + 1] ?? '').trim();
       if (!cellValue) continue;
-      if (labels.some((lbl) => cellLabel === lbl.toLowerCase() || cellLabel.includes(lbl.toLowerCase()))) {
+      if (
+        labels.some(
+          (lbl) => cellLabel === lbl.toLowerCase() || cellLabel.includes(lbl.toLowerCase())
+        )
+      ) {
         if (cellValue.length <= 100 && !cellValue.includes('|')) {
           return cellValue;
         }
@@ -117,10 +193,9 @@ function extractFieldFromTablesAndLines(html: string, labels: string[]): string 
     }
   }
 
-  // 2. Fallback to "Label : Value" text lines
   const plainText = stripHtmlTags(html);
   for (const label of labels) {
-    const regex = new RegExp(`${label}\\s*[:\\-]\\s*([^\\n\\r|]+)`, 'i');
+    const regex = new RegExp(`(?:^|\\n)\\s*${label}\\s*[:\\-]\\s*([^\\n\\r|]+)`, 'i');
     const match = plainText.match(regex);
     if (match?.[1]) {
       const val = match[1].trim();
@@ -130,48 +205,74 @@ function extractFieldFromTablesAndLines(html: string, labels: string[]): string 
     }
   }
 
-  return undefined;
+  return null;
 }
 
 export function parseProfileFromPortalHtml(
   htmlPages: string[],
   rollNumber: string,
-  userId: string
+  userId: string,
+  sourceUrl: string
 ): StudentProfile {
   const combinedHtml = htmlPages.join('\n');
   const combinedText = stripHtmlTags(combinedHtml);
+  const rawFields = extractRawTableFields(combinedHtml);
 
-  const fullName =
-    extractFieldFromTablesAndLines(combinedHtml, ['Student Name', 'Candidate Name', 'Name']) ??
-    rollNumber;
-  const registerNumber =
-    extractFieldFromTablesAndLines(combinedHtml, [
-      'Register No',
-      'Reg No',
-      'Registration No',
-      'University Register No',
-    ]) ?? rollNumber;
-  const deptRaw =
-    extractFieldFromTablesAndLines(combinedHtml, ['Department', 'Branch', 'Programme', 'Course']) ??
-    combinedText;
-  const department = detectDepartment(deptRaw, 'IT');
-  const batch = extractFieldFromTablesAndLines(combinedHtml, ['Batch', 'Academic Year']) ?? '';
-  const regulation = extractFieldFromTablesAndLines(combinedHtml, ['Regulation']) ?? '';
-  const semRaw = extractFieldFromTablesAndLines(combinedHtml, ['Semester', 'Current Semester', 'Sem']);
-  const parsedSem = semRaw ? Number.parseInt(semRaw.replace(/\D/g, ''), 10) : 1;
-  const semester = Number.isFinite(parsedSem) && parsedSem >= 1 && parsedSem <= 8 ? parsedSem : 1;
-  const section = extractFieldFromTablesAndLines(combinedHtml, ['Section', 'Sec']) ?? '';
-  const mentorName =
-    extractFieldFromTablesAndLines(combinedHtml, ['Mentor', 'Faculty Advisor', 'Class Advisor']) ?? '';
-  const emailRaw = extractFieldFromTablesAndLines(combinedHtml, ['Email', 'E-Mail', 'Mail ID']);
-  const officialEmail =
-    emailRaw && emailRaw.includes('@')
-      ? emailRaw
-      : `${rollNumber.toLowerCase()}@jitsriperumbudur.org`;
-  const phone =
-    extractFieldFromTablesAndLines(combinedHtml, ['Mobile', 'Phone', 'Contact No', 'Student Mobile']) ??
-    '';
+  const fullName = extractFieldFromTablesAndLines(combinedHtml, [
+    'Student Name',
+    'Candidate Name',
+    'Name',
+  ]);
+  const registerNumber = extractFieldFromTablesAndLines(combinedHtml, [
+    'Register No',
+    'Reg No',
+    'Registration No',
+    'University Register No',
+  ]);
+  const deptRaw = extractFieldFromTablesAndLines(combinedHtml, [
+    'Department',
+    'Branch',
+    'Programme',
+    'Course',
+  ]);
+  const department = deptRaw ? detectDepartment(deptRaw) : detectDepartment(combinedText);
+  const batch = extractFieldFromTablesAndLines(combinedHtml, ['Batch', 'Academic Year']);
+  const regulation = extractFieldFromTablesAndLines(combinedHtml, ['Regulation']);
+  const semRaw = extractFieldFromTablesAndLines(combinedHtml, [
+    'Semester',
+    'Current Semester',
+    'Sem',
+  ]);
+  const parsedSem = semRaw ? Number.parseInt(semRaw.replace(/\D/g, ''), 10) : NaN;
+  const semester =
+    Number.isFinite(parsedSem) && parsedSem >= 1 && parsedSem <= 8 ? parsedSem : null;
+  const section = extractFieldFromTablesAndLines(combinedHtml, ['Section', 'Sec']);
+  const mentorName = extractFieldFromTablesAndLines(combinedHtml, [
+    'Mentor',
+    'Faculty Advisor',
+    'Class Advisor',
+  ]);
+  const emailRaw = extractFieldFromTablesAndLines(combinedHtml, [
+    'Email',
+    'E-Mail',
+    'Mail ID',
+  ]);
+  const officialEmail = emailRaw && emailRaw.includes('@') ? emailRaw : null;
+  const phone = extractFieldFromTablesAndLines(combinedHtml, [
+    'Mobile',
+    'Phone',
+    'Contact No',
+    'Student Mobile',
+  ]);
   const busRoute = extractFieldFromTablesAndLines(combinedHtml, ['Bus Route', 'Route']);
+
+  let hostelOrDayScholar: 'HOSTELLER' | 'DAY_SCHOLAR' | null = null;
+  const lowerText = combinedText.toLowerCase();
+  if (lowerText.includes('hosteller') || lowerText.includes('hostel')) {
+    hostelOrDayScholar = 'HOSTELLER';
+  } else if (lowerText.includes('day scholar') || lowerText.includes('dayscholar')) {
+    hostelOrDayScholar = 'DAY_SCHOLAR';
+  }
 
   return {
     userId,
@@ -184,18 +285,19 @@ export function parseProfileFromPortalHtml(
     semester,
     section,
     mentorName,
-    hostelOrDayScholar: combinedText.toLowerCase().includes('hostel') ? 'HOSTELLER' : 'DAY_SCHOLAR',
+    hostelOrDayScholar,
     busRoute,
     officialEmail,
     phone,
+    sourceUrl,
+    rawFields: Object.keys(rawFields).length > 0 ? rawFields : undefined,
   };
 }
 
 export function parseAttendanceFromPortalHtml(
   htmlPages: string[],
-  rollNumber: string,
-  registerNumber: string,
-  semester: number,
+  registerNumber: string | null,
+  semester: number | null,
   userId: string
 ): AttendanceRecord | undefined {
   const subjects: SubjectAttendance[] = [];
@@ -226,7 +328,13 @@ export function parseAttendanceFromPortalHtml(
 
         const hasAttHeader =
           headers.some((h) => h.includes('subject') || h.includes('course')) &&
-          headers.some((h) => h.includes('attend') || h.includes('present') || h.includes('total') || h.includes('%'));
+          headers.some(
+            (h) =>
+              h.includes('attend') ||
+              h.includes('present') ||
+              h.includes('total') ||
+              h.includes('%')
+          );
         if (!hasAttHeader) continue;
 
         const numbers = tds
@@ -282,10 +390,9 @@ export function buildSyncPayloadFromPortalPages(
   userId: string,
   sourceUrl: string
 ): PortalSyncPayload {
-  const profile = parseProfileFromPortalHtml(htmlPages, rollNumber, userId);
+  const profile = parseProfileFromPortalHtml(htmlPages, rollNumber, userId, sourceUrl);
   const attendance = parseAttendanceFromPortalHtml(
     htmlPages,
-    rollNumber,
     profile.registerNumber,
     profile.semester,
     userId

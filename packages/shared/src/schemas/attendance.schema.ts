@@ -15,13 +15,13 @@ export type SubjectAttendance = z.infer<typeof SubjectAttendanceSchema>;
 
 export const AttendanceRecordSchema = z.object({
   userId: z.string(),
-  registerNumber: z.string(),
-  semester: z.number().int().min(1).max(8),
+  registerNumber: z.string().nullable(),
+  semester: z.number().int().min(1).max(8).nullable(),
   overallAttended: z.number().int().nonnegative(),
   overallTotal: z.number().int().nonnegative(),
   overallPercentage: z.number().min(0).max(100),
   odHoursCredited: z.number().int().nonnegative(),
-  lastSyncedAt: z.string(),
+  lastSyncedAt: z.string().nullable(),
   subjects: z.array(SubjectAttendanceSchema),
 });
 
@@ -36,9 +36,9 @@ export type GeoCheckInRequest = z.infer<typeof GeoCheckInRequestSchema>;
 export const GeoCheckInRecordSchema = z.object({
   id: z.string(),
   userId: z.string(),
-  userName: z.string(),
+  userName: z.string().nullable(),
   userRole: RoleSchema,
-  department: DepartmentSchema,
+  department: DepartmentSchema.nullable(),
   latitude: z.number(),
   longitude: z.number(),
   distanceMeters: z.number(),

@@ -10,7 +10,7 @@ export const LeaveApprovalStepSchema = z.object({
   stage: z.enum(['HOD', 'ADMIN']),
   decision: z.enum(['PENDING', 'APPROVED', 'REJECTED']),
   reviewedBy: z.string().optional(),
-  reviewerName: z.string().optional(),
+  reviewerName: z.string().nullable().optional(),
   remarks: z.string().optional(),
   reviewedAt: z.string().optional(),
 });
@@ -20,9 +20,9 @@ export type LeaveApprovalStep = z.infer<typeof LeaveApprovalStepSchema>;
 export const LeaveRequestSchema = z.object({
   id: z.string(),
   applicantId: z.string(),
-  applicantName: z.string(),
+  applicantName: z.string().nullable(),
   applicantRole: RoleSchema,
-  department: DepartmentSchema,
+  department: DepartmentSchema.nullable(),
   type: LeaveTypeSchema,
   startDate: z.string(),
   endDate: z.string(),

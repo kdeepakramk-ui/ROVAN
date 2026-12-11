@@ -85,7 +85,9 @@ export const App: React.FC = () => {
       setActiveTab('PROFILE');
       setPassword('');
       if (auth.profile) {
-        setSyncMessage(`Connected to jitsriperumbudur.org — loaded profile for ${auth.profile.fullName}.`);
+        setSyncMessage(
+          `Connected to jitsriperumbudur.org — loaded profile (${auth.profile.fullName ?? auth.profile.rollNumber}).`
+        );
       }
       await syncActivePortal(auth.user).catch(() => {
         // Portal DOM sync is optional on non-portal hosts
@@ -203,9 +205,9 @@ export const App: React.FC = () => {
               <>
                 <div className="jit-user-strip">
                   <div>
-                    <div style={{ fontWeight: 700 }}>{user.name}</div>
+                    <div style={{ fontWeight: 700 }}>{user.name ?? 'null'}</div>
                     <div className="jit-muted">
-                      {user.department} • {user.rollNumber}
+                      {user.department ?? 'null'} • {user.rollNumber}
                     </div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -286,7 +288,7 @@ export const App: React.FC = () => {
                     <ProfileTab key={syncVersion} api={api} initialProfile={profile} />
                   )}
                   {activeTab === 'CIRCULARS' && (
-                    <CircularsTab api={api} defaultDepartment={user.department} />
+                    <CircularsTab api={api} defaultDepartment={user.department ?? 'ALL'} />
                   )}
                   {activeTab === 'LEAVE_OD' && <LeaveOdTab api={api} user={user} />}
                   {activeTab === 'HELPDESK' && <HelpDeskTab api={api} />}

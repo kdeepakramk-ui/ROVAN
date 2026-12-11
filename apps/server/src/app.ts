@@ -20,12 +20,7 @@ export function createApp(deps: AppDependencies = {}): Express {
   const repos = deps.repos ?? createRepositories();
   const collegeAdapter =
     deps.collegeAdapter ??
-    new LivePortalBridgeAdapter(async (userId) => {
-      const stored = await repos.users.findById(userId);
-      if (!stored) return null;
-      const { passwordHash: _pw, ...user } = stored;
-      return user;
-    });
+    new LivePortalBridgeAdapter(async (userId) => repos.users.findById(userId));
 
   app.use(helmet());
   app.use(

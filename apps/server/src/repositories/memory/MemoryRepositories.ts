@@ -61,12 +61,22 @@ export function createMemoryRepositories(initial: MemorySeedInput = {}): Reposit
     async findById(id) {
       return store.users.find((u) => u.id === id) ?? null;
     },
-    async create(input) {
+    async upsertPortalUser(input) {
+      const normalizedRoll = input.rollNumber.trim().toUpperCase();
+      const existing = store.users.find((u) => u.rollNumber.toUpperCase() === normalizedRoll);
+      if (existing) {
+        if (input.name !== undefined) existing.name = input.name;
+        if (input.department !== undefined) existing.department = input.department;
+        if (input.registerNumber !== undefined) existing.registerNumber = input.registerNumber;
+        if (input.email !== undefined) existing.email = input.email ? input.email.toLowerCase() : null;
+        return existing;
+      }
+
       const created: StoredUser = {
         ...input,
         id: nextId('usr'),
-        rollNumber: input.rollNumber.trim().toUpperCase(),
-        email: input.email ? input.email.toLowerCase() : undefined,
+        rollNumber: normalizedRoll,
+        email: input.email ? input.email.toLowerCase() : null,
       };
       store.users.push(created);
       return created;
@@ -74,15 +84,14 @@ export function createMemoryRepositories(initial: MemorySeedInput = {}): Reposit
     async updateProfileMeta(id, patch) {
       const target = store.users.find((u) => u.id === id);
       if (!target) return null;
-      if (patch.name) target.name = patch.name;
-      if (patch.department) target.department = patch.department;
-      if (patch.registerNumber) target.registerNumber = patch.registerNumber;
-      if (patch.email) target.email = patch.email.toLowerCase();
-      const { passwordHash: _pw, ...user } = target;
-      return user;
+      if (patch.name !== undefined) target.name = patch.name;
+      if (patch.department !== undefined) target.department = patch.department;
+      if (patch.registerNumber !== undefined) target.registerNumber = patch.registerNumber;
+      if (patch.email !== undefined) target.email = patch.email ? patch.email.toLowerCase() : null;
+      return target;
     },
     async listPublicUsers() {
-      return store.users.map(({ passwordHash: _pw, ...user }) => user);
+      return [...store.users];
     },
   };
 
@@ -195,7 +204,11 @@ export function createMemoryRepositories(initial: MemorySeedInput = {}): Reposit
       ticket.updatedAt = new Date().toISOString();
       return ticket;
     },
-    async addComment(ticketId, author: { id: string; name: string; role: Role }, message: string) {
+    async addComment(
+      ticketId,
+      author: { id: string; name: string | null; role: Role },
+      message: string
+    ) {
       const ticket = store.tickets.find((t) => t.id === ticketId || t.ticketNumber === ticketId);
       if (!ticket) return null;
       const comment: TicketComment = {
@@ -231,7 +244,7 @@ export function createMemoryRepositories(initial: MemorySeedInput = {}): Reposit
         title: input.title,
         content: input.content,
         department: input.department,
-        issuedBy: author.name,
+        issuedBy: author.name ?? author.rollNumber,
         authorRole: author.role,
         isPinned: input.isPinned,
         publishedAt: new Date().toISOString(),

@@ -9,12 +9,12 @@ export interface AuthenticatedUser extends User {}
 export interface JwtPayload {
   sub: string;
   rollNumber: string;
-  email?: string;
-  name: string;
+  email: string | null;
+  name: string | null;
   role: Role;
-  department: Department;
-  registerNumber?: string;
-  employeeId?: string;
+  department: Department | null;
+  registerNumber?: string | null;
+  employeeId?: string | null;
 }
 
 declare global {

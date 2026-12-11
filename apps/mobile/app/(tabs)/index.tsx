@@ -65,16 +65,16 @@ export default function HomeScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadDashboard} />}
     >
       <View style={styles.banner}>
-        <Text style={styles.greeting}>{profile?.fullName ?? user?.name ?? 'JIT Member'}</Text>
+        <Text style={styles.greeting}>{profile?.fullName ?? user?.name ?? 'null'}</Text>
         <Text style={styles.subGreeting}>
-          Roll No: {profile?.rollNumber ?? user?.rollNumber} • {profile?.department ?? user?.department}{' '}
-          • {user?.role}
+          Roll No: {profile?.rollNumber ?? user?.rollNumber} •{' '}
+          {profile?.department ?? user?.department ?? 'null'} • {user?.role}
         </Text>
         {profile && (
           <Text style={styles.subGreeting}>
-            Sem {profile.semester}
+            Sem {profile.semester ?? 'null'}
             {profile.section ? ` (${profile.section})` : ''} • Reg:{' '}
-            {profile.registerNumber || '—'}
+            {profile.registerNumber ?? 'null'}
           </Text>
         )}
       </View>

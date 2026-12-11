@@ -26,22 +26,23 @@ export default function ProfileScreen() {
 
         <View style={styles.divider} />
 
-        <Text style={styles.holderName}>{user?.name}</Text>
+        <Text style={styles.holderName}>{profile?.fullName ?? user?.name ?? 'null'}</Text>
         <Text style={styles.holderMeta}>
-          {user?.role} • Department of {user?.department}
+          {user?.role} • Department: {profile?.department ?? user?.department ?? 'null'}
         </Text>
 
         {profile && (
           <View style={styles.detailsGrid}>
-            <Text style={styles.detailLine}>Register No: {profile.registerNumber}</Text>
+            <Text style={styles.detailLine}>Register No: {profile.registerNumber ?? 'null'}</Text>
             <Text style={styles.detailLine}>Roll No: {profile.rollNumber}</Text>
             <Text style={styles.detailLine}>
-              Batch: {profile.batch} • Sem {profile.semester} (Sec {profile.section})
+              Batch: {profile.batch ?? 'null'} • Sem {profile.semester ?? 'null'} (Sec{' '}
+              {profile.section ?? 'null'})
             </Text>
-            <Text style={styles.detailLine}>Regulation: {profile.regulation}</Text>
-            <Text style={styles.detailLine}>Mentor: {profile.mentorName}</Text>
+            <Text style={styles.detailLine}>Regulation: {profile.regulation ?? 'null'}</Text>
+            <Text style={styles.detailLine}>Mentor: {profile.mentorName ?? 'null'}</Text>
             <Text style={styles.detailLine}>
-              Mode: {profile.hostelOrDayScholar}
+              Mode: {profile.hostelOrDayScholar ?? 'null'}
               {profile.busRoute ? ` (${profile.busRoute})` : ''}
             </Text>
           </View>

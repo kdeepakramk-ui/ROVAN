@@ -17,7 +17,10 @@ export interface ICollegeDataAdapter {
   getSEAPerformance(userId: string): Promise<ExamPerformance>;
   getExamApplications(userId: string): Promise<ExamApplication[]>;
   getStudentProfile(userId: string): Promise<StudentProfile>;
-  syncFromPortal?(user: User, payload: PortalSyncPayload): Promise<{ syncedModules: string[]; syncedAt: string }>;
+  syncFromPortal?(
+    user: User,
+    payload: PortalSyncPayload
+  ): Promise<{ syncedModules: string[]; syncedAt: string }>;
 }
 
 interface SyncedUserPortalData {
@@ -29,9 +32,9 @@ interface SyncedUserPortalData {
 }
 
 /**
- * Clean bridge adapter backed by real data collected from the user's
- * authenticated session on https://jitsriperumbudur.org/studentlogin/.
- * Starts completely empty (no hardcoded/mock/demo student records).
+ * Clean bridge adapter backed solely by real data collected from
+ * https://jitsriperumbudur.org/studentlogin/.
+ * Returns null for any un-synced or missing field — never generates mock/hash/placeholder strings.
  */
 export class LivePortalBridgeAdapter implements ICollegeDataAdapter {
   private readonly store = new Map<string, SyncedUserPortalData>();
@@ -71,14 +74,20 @@ export class LivePortalBridgeAdapter implements ICollegeDataAdapter {
     return { syncedModules, syncedAt };
   }
 
-  private async getUserMeta(userId: string): Promise<{ rollNumber: string; name: string; department: User['department']; email?: string; registerNumber?: string }> {
+  private async getUserMeta(userId: string): Promise<{
+    rollNumber: string;
+    name: string | null;
+    department: User['department'];
+    email: string | null;
+    registerNumber: string | null;
+  }> {
     const user = this.resolveUser ? await this.resolveUser(userId) : null;
     return {
       rollNumber: user?.rollNumber ?? '',
-      name: user?.name ?? '',
-      department: user?.department ?? 'IT',
-      email: user?.email,
-      registerNumber: user?.registerNumber,
+      name: user?.name ?? null,
+      department: user?.department ?? null,
+      email: user?.email ?? null,
+      registerNumber: user?.registerNumber ?? null,
     };
   }
 
@@ -89,13 +98,13 @@ export class LivePortalBridgeAdapter implements ICollegeDataAdapter {
     const meta = await this.getUserMeta(userId);
     return {
       userId,
-      registerNumber: meta.registerNumber ?? meta.rollNumber,
-      semester: 1,
+      registerNumber: meta.registerNumber,
+      semester: null,
       overallAttended: 0,
       overallTotal: 0,
       overallPercentage: 0,
       odHoursCredited: 0,
-      lastSyncedAt: '',
+      lastSyncedAt: null,
       subjects: [],
     };
   }
@@ -107,12 +116,13 @@ export class LivePortalBridgeAdapter implements ICollegeDataAdapter {
     const meta = await this.getUserMeta(userId);
     return {
       userId,
-      registerNumber: meta.registerNumber ?? meta.rollNumber,
-      semester: 1,
+      registerNumber: meta.registerNumber,
+      semester: null,
       assessmentType: 'CIA',
-      academicYear: '',
+      academicYear: null,
+      cgpa: null,
       subjects: [],
-      lastSyncedAt: '',
+      lastSyncedAt: null,
     };
   }
 
@@ -123,12 +133,13 @@ export class LivePortalBridgeAdapter implements ICollegeDataAdapter {
     const meta = await this.getUserMeta(userId);
     return {
       userId,
-      registerNumber: meta.registerNumber ?? meta.rollNumber,
-      semester: 1,
+      registerNumber: meta.registerNumber,
+      semester: null,
       assessmentType: 'SEA',
-      academicYear: '',
+      academicYear: null,
+      cgpa: null,
       subjects: [],
-      lastSyncedAt: '',
+      lastSyncedAt: null,
     };
   }
 
@@ -143,24 +154,26 @@ export class LivePortalBridgeAdapter implements ICollegeDataAdapter {
     const meta = await this.getUserMeta(userId);
     return {
       userId,
-      registerNumber: meta.registerNumber ?? '',
+      registerNumber: meta.registerNumber,
       rollNumber: meta.rollNumber,
       fullName: meta.name,
       department: meta.department,
-      batch: '',
-      regulation: '',
-      semester: 1,
-      section: '',
-      mentorName: '',
-      hostelOrDayScholar: 'DAY_SCHOLAR',
-      officialEmail: meta.email ?? 'pending@jitsriperumbudur.org',
-      phone: '',
+      batch: null,
+      regulation: null,
+      semester: null,
+      section: null,
+      mentorName: null,
+      hostelOrDayScholar: null,
+      busRoute: null,
+      officialEmail: meta.email,
+      phone: null,
+      sourceUrl: null,
     };
   }
 }
 
 /**
- * Future direct server-to-server Rovan/ERP adapter implementing ICollegeDataAdapter
+ * Future direct server-to-server ERP adapter implementing ICollegeDataAdapter
  * without changing REST routes or frontend clients.
  */
 export class OfficialApiAdapter implements ICollegeDataAdapter {

@@ -15,14 +15,12 @@ import {
   User,
 } from '@jit-campus/shared';
 
-export interface StoredUser extends User {
-  passwordHash: string;
-}
+export interface StoredUser extends User {}
 
 export interface IUserRepository {
   findByIdentifier(identifier: string): Promise<StoredUser | null>;
   findById(id: string): Promise<StoredUser | null>;
-  create(user: Omit<StoredUser, 'id'>): Promise<StoredUser>;
+  upsertPortalUser(user: Omit<StoredUser, 'id'>): Promise<StoredUser>;
   updateProfileMeta(
     id: string,
     patch: Partial<Pick<User, 'name' | 'department' | 'registerNumber' | 'email'>>
@@ -31,7 +29,7 @@ export interface IUserRepository {
 }
 
 export interface ILeaveRepository {
-  listAll(filter?: { applicantId?: string; department?: Department }): Promise<LeaveRequest[]>;
+  listAll(filter?: { applicantId?: string; department?: Department | null }): Promise<LeaveRequest[]>;
   findById(id: string): Promise<LeaveRequest | null>;
   create(applicant: User, input: CreateLeaveRequestInput): Promise<LeaveRequest>;
   update(leave: LeaveRequest): Promise<LeaveRequest>;
@@ -44,13 +42,13 @@ export interface IGeoCheckInRepository {
 }
 
 export interface IHelpDeskRepository {
-  listAll(filter?: { requesterId?: string; department?: Department; status?: TicketStatus }): Promise<HelpDeskTicket[]>;
+  listAll(filter?: { requesterId?: string; department?: Department | null; status?: TicketStatus }): Promise<HelpDeskTicket[]>;
   findById(id: string): Promise<HelpDeskTicket | null>;
   create(requester: User, input: CreateTicketInput): Promise<HelpDeskTicket>;
   updateStatus(id: string, status: TicketStatus, assignedTo?: string): Promise<HelpDeskTicket | null>;
   addComment(
     ticketId: string,
-    author: { id: string; name: string; role: Role },
+    author: { id: string; name: string | null; role: Role },
     message: string
   ): Promise<TicketComment | null>;
 }
