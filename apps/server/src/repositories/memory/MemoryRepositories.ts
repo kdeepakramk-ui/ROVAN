@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   Circular,
   CircularAudience,
@@ -28,6 +30,7 @@ export interface MemorySeedInput {
   checkIns?: GeoCheckInRecord[];
   tickets?: HelpDeskTicket[];
   circulars?: Circular[];
+  persistFilePath?: string;
 }
 
 export function createMemoryRepositories(initial: MemorySeedInput = {}): RepositoryContainer {
@@ -37,6 +40,33 @@ export function createMemoryRepositories(initial: MemorySeedInput = {}): Reposit
     checkIns: [...(initial.checkIns ?? [])],
     tickets: [...(initial.tickets ?? [])],
     circulars: [...(initial.circulars ?? [])],
+  };
+
+  if (initial.persistFilePath) {
+    try {
+      if (fs.existsSync(initial.persistFilePath)) {
+        const parsed = JSON.parse(fs.readFileSync(initial.persistFilePath, 'utf8')) as Partial<
+          typeof store
+        >;
+        if (Array.isArray(parsed.users)) store.users = parsed.users;
+        if (Array.isArray(parsed.leaves)) store.leaves = parsed.leaves;
+        if (Array.isArray(parsed.checkIns)) store.checkIns = parsed.checkIns;
+        if (Array.isArray(parsed.tickets)) store.tickets = parsed.tickets;
+        if (Array.isArray(parsed.circulars)) store.circulars = parsed.circulars;
+      }
+    } catch {
+      // Ignore corrupt local store
+    }
+  }
+
+  const persist = () => {
+    if (!initial.persistFilePath) return;
+    try {
+      fs.mkdirSync(path.dirname(initial.persistFilePath), { recursive: true });
+      fs.writeFileSync(initial.persistFilePath, JSON.stringify(store, null, 2), 'utf8');
+    } catch {
+      // Ignore disk persistence errors
+    }
   };
 
   let idCounter = 1000;
@@ -69,6 +99,7 @@ export function createMemoryRepositories(initial: MemorySeedInput = {}): Reposit
         if (input.department !== undefined) existing.department = input.department;
         if (input.registerNumber !== undefined) existing.registerNumber = input.registerNumber;
         if (input.email !== undefined) existing.email = input.email ? input.email.toLowerCase() : null;
+        persist();
         return existing;
       }
 
@@ -79,6 +110,7 @@ export function createMemoryRepositories(initial: MemorySeedInput = {}): Reposit
         email: input.email ? input.email.toLowerCase() : null,
       };
       store.users.push(created);
+      persist();
       return created;
     },
     async updateProfileMeta(id, patch) {
@@ -88,6 +120,7 @@ export function createMemoryRepositories(initial: MemorySeedInput = {}): Reposit
       if (patch.department !== undefined) target.department = patch.department;
       if (patch.registerNumber !== undefined) target.registerNumber = patch.registerNumber;
       if (patch.email !== undefined) target.email = patch.email ? patch.email.toLowerCase() : null;
+      persist();
       return target;
     },
     async listPublicUsers() {

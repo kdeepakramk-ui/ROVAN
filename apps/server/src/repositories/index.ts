@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { env } from '../config/env';
 import { RepositoryContainer } from './interfaces';
@@ -11,5 +12,9 @@ export function createRepositories(mode: 'memory' | 'prisma' = env.dataStore): R
     const prisma = new PrismaClient();
     return createPrismaRepositories(prisma);
   }
-  return createMemoryRepositories();
+  const persistFilePath =
+    env.nodeEnv === 'test'
+      ? undefined
+      : path.resolve(__dirname, '../../data/portal-repos.json');
+  return createMemoryRepositories({ persistFilePath });
 }

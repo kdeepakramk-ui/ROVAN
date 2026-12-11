@@ -47,6 +47,7 @@ const ROVAN_PORTAL_PATHS = [
   'exam.php?act=viewscreen&1&type=ESA',
   'notice_board.php',
   'view_exam_application.php',
+  'support.php',
 ] as const;
 
 export class RovanPortalClient {

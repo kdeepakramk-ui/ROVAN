@@ -44,7 +44,8 @@ export function createV1Router(
         portalAuthMode: options.portalAuthMode,
         portalClient: options.portalClient,
         collegeAdapter,
-      })
+      }),
+      repos.users
     )
   );
   router.use('/leaves', createLeaveRouter(new LeaveService(repos.leaves)));

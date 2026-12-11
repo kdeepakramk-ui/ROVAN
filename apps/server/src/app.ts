@@ -1,3 +1,4 @@
+import path from 'node:path';
 import cors from 'cors';
 import express, { Express } from 'express';
 import helmet from 'helmet';
@@ -18,9 +19,16 @@ export interface AppDependencies {
 export function createApp(deps: AppDependencies = {}): Express {
   const app = express();
   const repos = deps.repos ?? createRepositories();
+  const bridgePersistPath =
+    env.nodeEnv === 'test'
+      ? undefined
+      : path.resolve(__dirname, '../data/portal-bridge.json');
   const collegeAdapter =
     deps.collegeAdapter ??
-    new LivePortalBridgeAdapter(async (userId) => repos.users.findById(userId));
+    new LivePortalBridgeAdapter(
+      async (userId) => repos.users.findById(userId),
+      bridgePersistPath
+    );
 
   app.use(helmet());
   app.use(

@@ -67,7 +67,7 @@ export function extractRedirectTargetFromHtml(html: string, baseUrl: string): st
   }
 
   const jsMatch = html.match(
-    /(?:window\.location(?:\.href)?|location\.href|location\.replace)\s*(?:=|\()\s*["']([^"']+)["']/i
+    /(?:(?:window|parent|top)\.location(?:\.href)?|location\.href|location\.replace)\s*(?:=|\()\s*["']([^"']+)["']/i
   );
   if (jsMatch?.[1]) {
     const candidate = jsMatch[1].trim();
@@ -649,7 +649,30 @@ export function buildSyncPayloadFromPortalPages(
 
   return {
     sourceUrl,
-    profile,
+    profile: {
+      ...profile,
+      rawFields: (() => {
+        const extra: Record<string, string> = { ...(profile.rawFields ?? {}) };
+        for (const html of htmlPages) {
+          for (const semIndex of [1, 2, 3, 4]) {
+            const idx = html.search(
+              new RegExp(`<div\\b[^>]*id\\s*=\\s*["']show_${semIndex}_attdtl["'][^>]*>`, 'i')
+            );
+            if (idx < 0) continue;
+            const block = extractBalancedDivInnerHtml(html, idx)?.inner;
+            if (!block) continue;
+            const totRow = block.match(/<tr\b[^>]*>[\s\S]*?<td[^>]*>\s*TOT\s*<\/td>([\s\S]*?)<\/tr>/i);
+            const percRow = block.match(/<tr\b[^>]*>[\s\S]*?<td[^>]*>\s*PERC\s*<\/td>([\s\S]*?)<\/tr>/i);
+            const totCells = totRow ? extractTableCells(totRow[0]) : [];
+            const percCells = percRow ? extractTableCells(percRow[0]) : [];
+            if (totCells.length >= 4 && percCells.length >= 4) {
+              extra[`Attendance Block ${semIndex}`] = `${totCells[3]}/${totCells[1]} (${percCells[3]}%)`;
+            }
+          }
+        }
+        return Object.keys(extra).length > 0 ? extra : undefined;
+      })(),
+    },
     attendance,
     cia,
     circulars: circulars.length > 0 ? circulars : undefined,

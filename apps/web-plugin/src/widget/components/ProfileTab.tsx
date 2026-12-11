@@ -5,6 +5,7 @@ import { WidgetApiClient } from '../api';
 interface ProfileTabProps {
   api: WidgetApiClient;
   initialProfile?: StudentProfile | null;
+  onRequireRelogin?: () => void;
 }
 
 function formatOrNull(value: string | number | null | undefined): string {
@@ -14,7 +15,11 @@ function formatOrNull(value: string | number | null | undefined): string {
   return String(value);
 }
 
-export const ProfileTab: React.FC<ProfileTabProps> = ({ api, initialProfile }) => {
+export const ProfileTab: React.FC<ProfileTabProps> = ({
+  api,
+  initialProfile,
+  onRequireRelogin,
+}) => {
   const [profile, setProfile] = useState<StudentProfile | null>(initialProfile ?? null);
   const [loading, setLoading] = useState(!initialProfile);
   const [error, setError] = useState<string | null>(null);
@@ -73,9 +78,30 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({ api, initialProfile }) =
   ];
 
   const rawEntries = profile.rawFields ? Object.entries(profile.rawFields) : [];
+  const isUnfetchedSession =
+    !profile.sourceUrl && !profile.fullName && rawEntries.length === 0;
 
   return (
     <div className="jit-form">
+      {isUnfetchedSession && (
+        <div className="jit-error">
+          <div>
+            No live portal profile fetched for this cached session yet. Sign out and sign in with
+            your <strong>jitsriperumbudur.org</strong> Roll No &amp; Password to load your real
+            profile.
+          </div>
+          {onRequireRelogin && (
+            <button
+              type="button"
+              className="jit-btn jit-btn-secondary"
+              style={{ marginTop: 8 }}
+              onClick={onRequireRelogin}
+            >
+              Sign Out &amp; Sign In Fresh
+            </button>
+          )}
+        </div>
+      )}
       <div
         className="jit-card"
         style={{

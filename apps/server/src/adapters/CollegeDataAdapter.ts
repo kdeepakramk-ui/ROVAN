@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   AttendanceRecord,
   Circular,
@@ -42,7 +44,37 @@ interface SyncedUserPortalData {
 export class LivePortalBridgeAdapter implements ICollegeDataAdapter {
   private readonly store = new Map<string, SyncedUserPortalData>();
 
-  constructor(private readonly resolveUser?: (userId: string) => Promise<User | null>) {}
+  constructor(
+    private readonly resolveUser?: (userId: string) => Promise<User | null>,
+    private readonly persistFilePath?: string
+  ) {
+    this.loadFromDisk();
+  }
+
+  private loadFromDisk(): void {
+    if (!this.persistFilePath) return;
+    try {
+      if (!fs.existsSync(this.persistFilePath)) return;
+      const raw = fs.readFileSync(this.persistFilePath, 'utf8');
+      const parsed = JSON.parse(raw) as Record<string, SyncedUserPortalData>;
+      for (const [key, val] of Object.entries(parsed)) {
+        this.store.set(key, val);
+      }
+    } catch {
+      // Ignore corrupt cache file
+    }
+  }
+
+  private saveToDisk(): void {
+    if (!this.persistFilePath) return;
+    try {
+      fs.mkdirSync(path.dirname(this.persistFilePath), { recursive: true });
+      const obj = Object.fromEntries(this.store.entries());
+      fs.writeFileSync(this.persistFilePath, JSON.stringify(obj, null, 2), 'utf8');
+    } catch {
+      // Ignore write failures
+    }
+  }
 
   async syncFromPortal(
     user: User,
@@ -78,6 +110,7 @@ export class LivePortalBridgeAdapter implements ICollegeDataAdapter {
     }
 
     this.store.set(user.id, existing);
+    this.saveToDisk();
     return { syncedModules, syncedAt };
   }
 

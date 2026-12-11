@@ -314,7 +314,12 @@ export const App: React.FC = () => {
 
                 <div className="jit-body">
                   {activeTab === 'PROFILE' && (
-                    <ProfileTab key={syncVersion} api={api} initialProfile={profile} />
+                    <ProfileTab
+                      key={syncVersion}
+                      api={api}
+                      initialProfile={profile}
+                      onRequireRelogin={handleLogout}
+                    />
                   )}
                   {activeTab === 'ALL_VALUES' && (
                     <AllValuesTab key={syncVersion} api={api} onRequireRelogin={handleLogout} />
