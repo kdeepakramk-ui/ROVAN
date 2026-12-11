@@ -391,12 +391,17 @@ export function parseAttendanceFromPortalHtml(
             continue;
           }
           if (label === 'PERC') {
-            const pctVal = cells
-              .slice(1)
-              .map((c) => Number.parseFloat(c.replace('%', '')))
-              .find((n) => Number.isFinite(n));
-            if (pctVal !== undefined) {
-              totalPerc = pctVal;
+            // ROVAN attendance.php columns: MONTH | D (100) | A (Absent %) | P (Present %)
+            const pCell = Number.parseFloat((cells[3] ?? '').replace('%', ''));
+            if (Number.isFinite(pCell)) {
+              totalPerc = pCell;
+            } else {
+              const numericCols = cells
+                .slice(1)
+                .map((c) => Number.parseFloat(c.replace('%', '')))
+                .filter((n) => Number.isFinite(n));
+              const lastNum = numericCols[numericCols.length - 1];
+              if (lastNum !== undefined) totalPerc = lastNum;
             }
             continue;
           }

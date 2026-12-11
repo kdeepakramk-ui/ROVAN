@@ -3,6 +3,7 @@ import {
   Bell,
   Calculator,
   CalendarCheck,
+  GraduationCap,
   IdCard,
   LifeBuoy,
   LogOut,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { StudentProfile, User } from '@jit-campus/shared';
 import { WidgetApiClient } from './api';
+import { AcademicsTab } from './components/AcademicsTab';
 import { AttendanceMarginTab } from './components/AttendanceMarginTab';
 import { CircularsTab } from './components/CircularsTab';
 import { HelpDeskTab } from './components/HelpDeskTab';
@@ -19,7 +21,7 @@ import { LeaveOdTab } from './components/LeaveOdTab';
 import { ProfileTab } from './components/ProfileTab';
 import { collectPortalDataFromDom } from './portalCollector';
 
-type TabKey = 'PROFILE' | 'CIRCULARS' | 'LEAVE_OD' | 'HELPDESK' | 'MARGIN';
+type TabKey = 'PROFILE' | 'ACADEMICS' | 'CIRCULARS' | 'LEAVE_OD' | 'HELPDESK' | 'MARGIN';
 
 export const App: React.FC = () => {
   const api = useMemo(() => new WidgetApiClient(), []);
@@ -251,11 +253,19 @@ export const App: React.FC = () => {
                   </button>
                   <button
                     type="button"
+                    className={`jit-tab ${activeTab === 'ACADEMICS' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('ACADEMICS')}
+                  >
+                    <GraduationCap size={15} />
+                    <span>CIA/SEA</span>
+                  </button>
+                  <button
+                    type="button"
                     className={`jit-tab ${activeTab === 'CIRCULARS' ? 'active' : ''}`}
                     onClick={() => setActiveTab('CIRCULARS')}
                   >
                     <Bell size={15} />
-                    <span>Circulars</span>
+                    <span>Notices</span>
                   </button>
                   <button
                     type="button"
@@ -287,6 +297,7 @@ export const App: React.FC = () => {
                   {activeTab === 'PROFILE' && (
                     <ProfileTab key={syncVersion} api={api} initialProfile={profile} />
                   )}
+                  {activeTab === 'ACADEMICS' && <AcademicsTab key={syncVersion} api={api} />}
                   {activeTab === 'CIRCULARS' && (
                     <CircularsTab api={api} defaultDepartment={user.department ?? 'ALL'} />
                   )}

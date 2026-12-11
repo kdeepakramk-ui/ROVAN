@@ -145,11 +145,17 @@ function collectAttendanceFromDocs(docs: Document[], user: User): AttendanceReco
             continue;
           }
           if (label === 'PERC') {
-            const pctVal = cells
-              .slice(1)
-              .map((c) => Number.parseFloat(c.replace('%', '')))
-              .find((n) => Number.isFinite(n));
-            if (pctVal !== undefined) totalPerc = pctVal;
+            const pCell = Number.parseFloat((cells[3] ?? '').replace('%', ''));
+            if (Number.isFinite(pCell)) {
+              totalPerc = pCell;
+            } else {
+              const numericCols = cells
+                .slice(1)
+                .map((c) => Number.parseFloat(c.replace('%', '')))
+                .filter((n) => Number.isFinite(n));
+              const lastNum = numericCols[numericCols.length - 1];
+              if (lastNum !== undefined) totalPerc = lastNum;
+            }
             continue;
           }
           if (Number.isFinite(d) && Number.isFinite(p) && d > 0) {

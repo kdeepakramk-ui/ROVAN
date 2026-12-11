@@ -6,6 +6,8 @@ import {
   CircularAudience,
   CreateLeaveRequestInput,
   CreateTicketInput,
+  ExamApplication,
+  ExamPerformance,
   GeoCheckInRecord,
   HelpDeskTicket,
   LeaveRequest,
@@ -81,6 +83,18 @@ export class WidgetApiClient {
 
   getProfile(): Promise<StudentProfile> {
     return this.request<StudentProfile>('/bridge/profile');
+  }
+
+  getCIAPerformance(): Promise<ExamPerformance> {
+    return this.request<ExamPerformance>('/bridge/cia');
+  }
+
+  getSEAPerformance(): Promise<ExamPerformance> {
+    return this.request<ExamPerformance>('/bridge/sea');
+  }
+
+  getExamApplications(): Promise<ExamApplication[]> {
+    return this.request<ExamApplication[]>('/bridge/exam-applications');
   }
 
   getMe() {

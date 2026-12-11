@@ -46,7 +46,7 @@ const MOCK_ATTENDANCE_PHP_HTML = `
         <tr><td>NOV</td><td>20</td><td>2</td><td>18</td></tr>
         <tr><td>DEC</td><td>20</td><td>2</td><td>18</td></tr>
         <tr><td>TOT</td><td>40</td><td>4</td><td>36</td></tr>
-        <tr><td>PERC</td><td>90%</td><td></td><td></td></tr>
+        <tr><td>PERC</td><td>100</td><td>10.00</td><td>90.00</td></tr>
       </table>
     </div>
   </div>

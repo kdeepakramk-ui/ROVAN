@@ -115,7 +115,7 @@
 
 .jit-tabs {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   background: #ffffff;
   border-bottom: 1px solid #e2e8f0;
 }
