@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DepartmentSchema } from '../types/enums';
 import { AttendanceRecordSchema } from './attendance.schema';
+import { CircularSchema } from './circular.schema';
 
 export const SubjectAssessmentSchema = z.object({
   subjectCode: z.string(),
@@ -75,6 +76,7 @@ export const PortalSyncPayloadSchema = z.object({
   cia: ExamPerformanceSchema.optional(),
   sea: ExamPerformanceSchema.optional(),
   examApplications: z.array(ExamApplicationSchema).optional(),
+  circulars: z.array(CircularSchema).optional(),
 });
 
 export type PortalSyncPayload = z.infer<typeof PortalSyncPayloadSchema>;

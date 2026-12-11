@@ -1,5 +1,6 @@
 import {
   AttendanceRecord,
+  Circular,
   ExamApplication,
   ExamPerformance,
   PortalSyncPayload,
@@ -17,6 +18,7 @@ export interface ICollegeDataAdapter {
   getSEAPerformance(userId: string): Promise<ExamPerformance>;
   getExamApplications(userId: string): Promise<ExamApplication[]>;
   getStudentProfile(userId: string): Promise<StudentProfile>;
+  getPortalCirculars?(userId: string): Promise<Circular[]>;
   syncFromPortal?(
     user: User,
     payload: PortalSyncPayload
@@ -29,6 +31,7 @@ interface SyncedUserPortalData {
   cia?: ExamPerformance;
   sea?: ExamPerformance;
   examApplications?: ExamApplication[];
+  circulars?: Circular[];
 }
 
 /**
@@ -68,6 +71,10 @@ export class LivePortalBridgeAdapter implements ICollegeDataAdapter {
     if (payload.examApplications) {
       existing.examApplications = payload.examApplications;
       syncedModules.push('examApplications');
+    }
+    if (payload.circulars) {
+      existing.circulars = payload.circulars;
+      syncedModules.push('circulars');
     }
 
     this.store.set(user.id, existing);
@@ -145,6 +152,10 @@ export class LivePortalBridgeAdapter implements ICollegeDataAdapter {
 
   async getExamApplications(userId: string): Promise<ExamApplication[]> {
     return this.store.get(userId)?.examApplications ?? [];
+  }
+
+  async getPortalCirculars(userId: string): Promise<Circular[]> {
+    return this.store.get(userId)?.circulars ?? [];
   }
 
   async getStudentProfile(userId: string): Promise<StudentProfile> {

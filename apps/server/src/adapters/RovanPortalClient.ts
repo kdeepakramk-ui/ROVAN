@@ -2,7 +2,6 @@ import { PortalSyncPayload } from '@jit-campus/shared';
 import { AppError } from '../utils/errors';
 import {
   buildSyncPayloadFromPortalPages,
-  extractFrameAndLinkUrls,
   extractHiddenInputs,
   extractRedirectTargetFromHtml,
 } from './rovanHtmlParser';
@@ -40,6 +39,15 @@ class CookieJar {
       .join('; ');
   }
 }
+
+const ROVAN_PORTAL_PATHS = [
+  'personal.php',
+  'attendance.php',
+  'exam.php?act=viewscreen&1&type=CA',
+  'exam.php?act=viewscreen&1&type=ESA',
+  'notice_board.php',
+  'view_exam_application.php',
+] as const;
 
 export class RovanPortalClient {
   constructor(
@@ -162,44 +170,24 @@ export class RovanPortalClient {
       );
     }
 
+    // Resolve portal base directory (e.g. https://jitsriperumbudur.org/studentlogin/)
+    const portalBaseUrl = new URL('./', this.portalUrl).toString();
     const collectedPages: string[] = [postResult.html];
-    const discovered = extractFrameAndLinkUrls(postResult.html, postResult.finalUrl);
-    const urlsToVisit = discovered
-      .filter(
-        (item) =>
-          item.isFrame ||
-          /(profile|student|personal|detail|bio|home|dashboard|attendance)/i.test(
-            `${item.label} ${item.url}`
-          )
-      )
-      .filter((item) => !/(logout|signout|exit|reset_password)/i.test(item.url))
-      .slice(0, 6);
+    let profileSourceUrl = postResult.finalUrl;
 
-    for (const target of urlsToVisit) {
+    // Fetch personal.php first, then attendance, CIA, SEA, notice board, and exam application
+    for (const relPath of ROVAN_PORTAL_PATHS) {
+      const targetUrl = new URL(relPath, portalBaseUrl).toString();
       try {
-        const subPage = await this.fetchWithCookies(target.url, jar);
-        if (!subPage.html.includes('name="frmLogin"')) {
+        const subPage = await this.fetchWithCookies(targetUrl, jar);
+        if (!subPage.html.includes('name="frmLogin"') && !subPage.html.includes('id="pass_word"')) {
           collectedPages.push(subPage.html);
-          // If a frame/menu page contains profile/attendance links, follow one level deeper
-          const nested = extractFrameAndLinkUrls(subPage.html, subPage.finalUrl)
-            .filter((n) =>
-              /(profile|student|personal|detail|bio|attendance)/i.test(`${n.label} ${n.url}`)
-            )
-            .filter((n) => !/(logout|signout|exit|reset_password)/i.test(n.url))
-            .slice(0, 3);
-          for (const nestedTarget of nested) {
-            try {
-              const nestedPage = await this.fetchWithCookies(nestedTarget.url, jar);
-              if (!nestedPage.html.includes('name="frmLogin"')) {
-                collectedPages.push(nestedPage.html);
-              }
-            } catch {
-              // ignore optional nested failure
-            }
+          if (relPath === 'personal.php') {
+            profileSourceUrl = subPage.finalUrl;
           }
         }
       } catch {
-        // ignore optional sub-page failure
+        // Ignore optional module fetch failure while keeping collected data
       }
     }
 
@@ -207,12 +195,12 @@ export class RovanPortalClient {
       collectedPages,
       rollNumber.trim().toUpperCase(),
       userId,
-      postResult.finalUrl
+      profileSourceUrl
     );
 
     return {
       payload,
-      finalUrl: postResult.finalUrl,
+      finalUrl: profileSourceUrl,
     };
   }
 }

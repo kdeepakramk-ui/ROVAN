@@ -19,6 +19,42 @@ function normalizeText(value: string | null | undefined): string {
   return (value ?? '').replace(/\s+/g, ' ').trim();
 }
 
+function getAccessibleDocuments(): Document[] {
+  const docs: Document[] = [document];
+  const frames = Array.from(document.querySelectorAll('iframe, frame'));
+  for (const frame of frames) {
+    try {
+      const frameDoc =
+        (frame as HTMLIFrameElement).contentDocument ??
+        (frame as HTMLFrameElement).contentDocument;
+      if (frameDoc) docs.push(frameDoc);
+    } catch {
+      // Cross-origin frame ignored
+    }
+  }
+  return docs;
+}
+
+function parseRomanOrIntSemester(raw: string | null): number | null {
+  if (!raw) return null;
+  const upper = raw.trim().toUpperCase();
+  const map: Record<string, number> = {
+    VIII: 8,
+    VII: 7,
+    VI: 6,
+    V: 5,
+    IV: 4,
+    III: 3,
+    II: 2,
+    I: 1,
+  };
+  for (const [roman, num] of Object.entries(map)) {
+    if (new RegExp(`\\b${roman}\\b`).test(upper)) return num;
+  }
+  const digits = Number.parseInt(upper.replace(/\D/g, ''), 10);
+  return Number.isFinite(digits) && digits >= 1 && digits <= 8 ? digits : null;
+}
+
 function detectDepartment(text: string): Department | null {
   const upper = text.toUpperCase();
   for (const dept of DEPARTMENTS) {
@@ -35,30 +71,23 @@ function detectDepartment(text: string): Department | null {
   return null;
 }
 
-function extractLabeledField(docText: string, labels: string[]): string | null {
-  for (const label of labels) {
-    const regex = new RegExp(`(?:^|\\n)\\s*${label}\\s*[:\\-]\\s*([^\\n\\r|]+)`, 'i');
-    const match = docText.match(regex);
-    if (match?.[1]) {
-      const cleaned = normalizeText(match[1]);
-      if (cleaned.length > 0 && cleaned.length < 100) {
-        return cleaned;
-      }
-    }
-  }
-  return null;
-}
-
-function extractRawTableFields(): Record<string, string> {
+function extractRawTableFields(docs: Document[]): Record<string, string> {
   const fields: Record<string, string> = {};
-  const rows = Array.from(document.querySelectorAll('table tr'));
-  for (const row of rows) {
-    const cells = Array.from(row.querySelectorAll('th, td')).map((c) =>
-      normalizeText(c.textContent)
-    );
-    if (cells.length === 2) {
-      const key = (cells[0] ?? '').replace(/[:\-*]+$/g, '').trim();
-      const val = (cells[1] ?? '').trim();
+  for (const doc of docs) {
+    const rows = Array.from(doc.querySelectorAll('table tr'));
+    for (const row of rows) {
+      const cells = Array.from(row.querySelectorAll('th, td')).map((c) =>
+        normalizeText(c.textContent)
+      );
+      let key = '';
+      let val = '';
+      if (cells.length === 2) {
+        key = (cells[0] ?? '').replace(/[:\-*]+$/g, '').trim();
+        val = (cells[1] ?? '').trim();
+      } else if (cells.length === 3 && (cells[1] === '' || cells[1] === ':')) {
+        key = (cells[0] ?? '').replace(/[:\-*]+$/g, '').trim();
+        val = (cells[2] ?? '').trim();
+      }
       if (key.length > 1 && key.length <= 45 && val.length > 0 && val.length <= 120) {
         fields[key] = val;
       }
@@ -67,114 +96,126 @@ function extractRawTableFields(): Record<string, string> {
   return fields;
 }
 
-function collectAttendanceFromTables(user: User): AttendanceRecord | undefined {
-  const tables = Array.from(document.querySelectorAll('table'));
-  const subjects: SubjectAttendance[] = [];
-
-  for (const table of tables) {
-    const headers = Array.from(table.querySelectorAll('th')).map((th) =>
-      normalizeText(th.textContent).toLowerCase()
-    );
-    const hasAttendanceHeaders =
-      headers.some((h) => h.includes('subject') || h.includes('course')) &&
-      headers.some(
-        (h) =>
-          h.includes('attend') ||
-          h.includes('present') ||
-          h.includes('total') ||
-          h.includes('%') ||
-          h.includes('percentage')
-      );
-
-    if (!hasAttendanceHeaders) continue;
-
-    const rows = Array.from(table.querySelectorAll('tbody tr, tr')).slice(headers.length ? 0 : 1);
-    for (const row of rows) {
-      const cells = Array.from(row.querySelectorAll('td')).map((td) =>
-        normalizeText(td.textContent)
-      );
-      if (cells.length < 3) continue;
-
-      const numericCells = cells
-        .map((c) => Number.parseFloat(c.replace('%', '')))
-        .filter((n) => Number.isFinite(n));
-
-      if (numericCells.length < 2) continue;
-
-      const subjectCode = cells[0] ?? 'SUB';
-      const subjectName = cells[1] ?? subjectCode;
-      const attended = Math.max(0, Math.round(numericCells[0] ?? 0));
-      const total = Math.max(attended, Math.round(numericCells[1] ?? 0));
-      const pct =
-        total > 0
-          ? Math.round((attended / total) * 10000) / 100
-          : Math.min(100, Math.max(0, numericCells[numericCells.length - 1] ?? 0));
-
-      if (total > 0 || pct > 0) {
-        subjects.push({
-          subjectCode,
-          subjectName,
-          facultyName: '',
-          attendedClasses: attended,
-          totalClasses: total,
-          percentage: pct,
-        });
+function findField(rawFields: Record<string, string>, labels: string[]): string | null {
+  for (const label of labels) {
+    const target = label.toLowerCase().replace(/\./g, '').trim();
+    for (const [k, v] of Object.entries(rawFields)) {
+      const normalizedKey = k.toLowerCase().replace(/\./g, '').trim();
+      if (normalizedKey === target || normalizedKey.includes(target)) {
+        return v;
       }
     }
   }
+  return null;
+}
 
-  if (subjects.length === 0) return undefined;
+function collectAttendanceFromDocs(docs: Document[], user: User): AttendanceRecord | undefined {
+  for (const doc of docs) {
+    const scope = doc.querySelector('#show_1_attdtl') ?? doc;
+    const tables = Array.from(scope.querySelectorAll('table'));
 
-  const overallAttended = subjects.reduce((sum, s) => sum + s.attendedClasses, 0);
-  const overallTotal = subjects.reduce((sum, s) => sum + s.totalClasses, 0);
-  const overallPercentage =
-    overallTotal > 0 ? Math.round((overallAttended / overallTotal) * 10000) / 100 : 0;
+    for (const table of tables) {
+      const rows = Array.from(table.querySelectorAll('tr'));
+      let isRovanMonthly = false;
+      const subjects: SubjectAttendance[] = [];
+      let totalDelivered: number | null = null;
+      let totalPresent: number | null = null;
+      let totalPerc: number | null = null;
 
-  return {
-    userId: user.id,
-    registerNumber: user.registerNumber ?? null,
-    semester: null,
-    overallAttended,
-    overallTotal,
-    overallPercentage,
-    odHoursCredited: 0,
-    lastSyncedAt: new Date().toISOString(),
-    subjects,
-  };
+      for (const row of rows) {
+        const cells = Array.from(row.querySelectorAll('th, td')).map((c) =>
+          normalizeText(c.textContent)
+        );
+        if (cells.length === 0) continue;
+        const upper = cells.map((c) => c.toUpperCase());
+
+        if (!isRovanMonthly && upper[0] === 'MONTH' && upper.includes('D') && upper.includes('P')) {
+          isRovanMonthly = true;
+          continue;
+        }
+
+        if (isRovanMonthly && cells.length >= 4) {
+          const label = (cells[0] ?? '').toUpperCase();
+          const d = Number.parseFloat(cells[1] ?? '');
+          const p = Number.parseFloat(cells[3] ?? '');
+
+          if (label === 'TOT' && Number.isFinite(d) && Number.isFinite(p)) {
+            totalDelivered = Math.round(d);
+            totalPresent = Math.round(p);
+            continue;
+          }
+          if (label === 'PERC') {
+            const pctVal = cells
+              .slice(1)
+              .map((c) => Number.parseFloat(c.replace('%', '')))
+              .find((n) => Number.isFinite(n));
+            if (pctVal !== undefined) totalPerc = pctVal;
+            continue;
+          }
+          if (Number.isFinite(d) && Number.isFinite(p) && d > 0) {
+            subjects.push({
+              subjectCode: label,
+              subjectName: 'Monthly Attendance',
+              facultyName: '',
+              attendedClasses: Math.round(p),
+              totalClasses: Math.round(d),
+              percentage: Math.round((p / d) * 10000) / 100,
+            });
+          }
+        }
+      }
+
+      if (subjects.length > 0 || (totalDelivered !== null && totalPresent !== null)) {
+        const overallAttended =
+          totalPresent ?? subjects.reduce((sum, s) => sum + s.attendedClasses, 0);
+        const overallTotal =
+          totalDelivered ?? subjects.reduce((sum, s) => sum + s.totalClasses, 0);
+        const overallPercentage =
+          totalPerc ??
+          (overallTotal > 0 ? Math.round((overallAttended / overallTotal) * 10000) / 100 : 0);
+
+        return {
+          userId: user.id,
+          registerNumber: user.registerNumber ?? null,
+          semester: null,
+          overallAttended,
+          overallTotal,
+          overallPercentage,
+          odHoursCredited: 0,
+          lastSyncedAt: new Date().toISOString(),
+          subjects,
+        };
+      }
+    }
+  }
+  return undefined;
 }
 
 /**
- * Inspects the currently open authenticated portal DOM and extracts only real
- * rendered values (returns null for any field not present in the DOM).
+ * Inspects the currently open authenticated ROVAN IMS page (including iframe#forms)
+ * and extracts real values (returns null for any missing field).
  */
 export function collectPortalDataFromDom(user: User): PortalCollectResult {
   const host = window.location.hostname || 'localhost';
   const passwordInputs = document.querySelectorAll('input[type="password"]');
   const isLoginPage = passwordInputs.length > 0;
 
-  const bodyText = document.body?.innerText ?? '';
-  const rawFields = extractRawTableFields();
+  const docs = getAccessibleDocuments();
+  const rawFields = extractRawTableFields(docs);
+  const combinedText = docs.map((d) => d.body?.innerText ?? '').join('\n');
 
-  const detectedName = extractLabeledField(bodyText, ['Student Name', 'Candidate Name', 'Name']);
-  const detectedRoll =
-    extractLabeledField(bodyText, ['Roll No', 'Roll Number']) ?? user.rollNumber;
-  const detectedReg = extractLabeledField(bodyText, [
-    'Register No',
-    'Reg No',
-    'Registration Number',
-  ]);
-  const detectedDept = detectDepartment(bodyText);
-  const semRaw = extractLabeledField(bodyText, ['Semester', 'Sem']);
-  const parsedSem = semRaw ? Number.parseInt(semRaw.replace(/\D/g, ''), 10) : NaN;
-  const semester =
-    Number.isFinite(parsedSem) && parsedSem >= 1 && parsedSem <= 8 ? parsedSem : null;
-
-  const emailRaw = extractLabeledField(bodyText, ['Email', 'E-Mail', 'Mail ID']);
+  const detectedName = findField(rawFields, ['Student Name', 'Name']);
+  const detectedRoll = findField(rawFields, ['Roll No']) ?? user.rollNumber;
+  const detectedReg = findField(rawFields, ['Register No.', 'Register No', 'Reg No']);
+  const deptRaw = findField(rawFields, ['Department', 'Programme', 'Branch']);
+  const detectedDept = deptRaw ? detectDepartment(deptRaw) : detectDepartment(combinedText);
+  const semester = parseRomanOrIntSemester(findField(rawFields, ['Semester', 'Sem']));
+  const emailRaw = findField(rawFields, ['Email', 'E-Mail', 'Mail ID']);
   const officialEmail = emailRaw && emailRaw.includes('@') ? emailRaw : null;
 
   let hostelOrDayScholar: 'HOSTELLER' | 'DAY_SCHOLAR' | null = null;
-  const lower = bodyText.toLowerCase();
-  if (lower.includes('hosteller') || lower.includes('hostel')) {
+  const lower = combinedText.toLowerCase();
+  if (lower.includes('hosteller')) {
     hostelOrDayScholar = 'HOSTELLER';
   } else if (lower.includes('day scholar') || lower.includes('dayscholar')) {
     hostelOrDayScholar = 'DAY_SCHOLAR';
@@ -186,20 +227,20 @@ export function collectPortalDataFromDom(user: User): PortalCollectResult {
     rollNumber: detectedRoll,
     fullName: detectedName,
     department: detectedDept,
-    batch: extractLabeledField(bodyText, ['Batch', 'Academic Year']),
-    regulation: extractLabeledField(bodyText, ['Regulation']),
+    batch: findField(rawFields, ['Batch', 'Academic Year']),
+    regulation: findField(rawFields, ['Regulation']),
     semester,
-    section: extractLabeledField(bodyText, ['Section', 'Sec']),
-    mentorName: extractLabeledField(bodyText, ['Mentor', 'Faculty Advisor', 'Class Advisor']),
+    section: findField(rawFields, ['Section', 'Sec']),
+    mentorName: findField(rawFields, ['Mentor', 'Faculty Advisor']),
     hostelOrDayScholar,
-    busRoute: extractLabeledField(bodyText, ['Bus Route', 'Route']),
+    busRoute: findField(rawFields, ['Bus Route', 'Route']),
     officialEmail,
-    phone: extractLabeledField(bodyText, ['Mobile', 'Phone', 'Contact No']),
+    phone: findField(rawFields, ['Student Mobile No', 'Mobile', 'Phone']),
     sourceUrl: window.location.href,
     rawFields: Object.keys(rawFields).length > 0 ? rawFields : undefined,
   };
 
-  const attendance = collectAttendanceFromTables(user);
+  const attendance = collectAttendanceFromDocs(docs, user);
 
   return {
     payload: {

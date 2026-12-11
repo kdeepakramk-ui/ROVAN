@@ -1,10 +1,14 @@
 import { Router } from 'express';
 import { CreateCircularSchema } from '@jit-campus/shared';
+import { ICollegeDataAdapter } from '../../adapters/CollegeDataAdapter';
 import { authenticateJWT, requireRole } from '../../middleware/auth.middleware';
 import { validateBody } from '../../middleware/validate.middleware';
 import { CircularService } from '../../services/circular.service';
 
-export function createCircularsRouter(circularService: CircularService): Router {
+export function createCircularsRouter(
+  circularService: CircularService,
+  collegeAdapter?: ICollegeDataAdapter
+): Router {
   const router = Router();
 
   router.use(authenticateJWT);
@@ -12,7 +16,13 @@ export function createCircularsRouter(circularService: CircularService): Router 
   router.get('/', async (req, res, next) => {
     try {
       const department = typeof req.query.department === 'string' ? req.query.department : undefined;
-      const circulars = await circularService.listCirculars(department);
+      const [dbCirculars, portalCirculars] = await Promise.all([
+        circularService.listCirculars(department),
+        collegeAdapter?.getPortalCirculars
+          ? collegeAdapter.getPortalCirculars(req.user!.id)
+          : Promise.resolve([]),
+      ]);
+      const circulars = [...portalCirculars, ...dbCirculars];
       res.json({
         success: true,
         data: circulars,

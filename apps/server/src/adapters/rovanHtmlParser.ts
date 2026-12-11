@@ -1,9 +1,12 @@
 import {
   AttendanceRecord,
+  Circular,
   DEPARTMENTS,
   Department,
+  ExamPerformance,
   PortalSyncPayload,
   StudentProfile,
+  SubjectAssessment,
   SubjectAttendance,
 } from '@jit-campus/shared';
 
@@ -122,6 +125,28 @@ export function extractFrameAndLinkUrls(
   return results;
 }
 
+export function parseSemesterNumber(raw: string | null): number | null {
+  if (!raw) return null;
+  const trimmed = raw.trim().toUpperCase();
+  const romanMap: Record<string, number> = {
+    VIII: 8,
+    VII: 7,
+    VI: 6,
+    V: 5,
+    IV: 4,
+    III: 3,
+    II: 2,
+    I: 1,
+  };
+  for (const [roman, num] of Object.entries(romanMap)) {
+    if (new RegExp(`\\b${roman}\\b`).test(trimmed)) {
+      return num;
+    }
+  }
+  const digits = Number.parseInt(trimmed.replace(/\D/g, ''), 10);
+  return Number.isFinite(digits) && digits >= 1 && digits <= 8 ? digits : null;
+}
+
 function detectDepartment(text: string): Department | null {
   const upper = text.toUpperCase();
   for (const dept of DEPARTMENTS) {
@@ -141,61 +166,74 @@ function detectDepartment(text: string): Department | null {
   return null;
 }
 
+function extractTableCells(rowHtml: string): string[] {
+  const cells: string[] = [];
+  const cellRegex = /<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi;
+  let cellMatch: RegExpExecArray | null;
+  while ((cellMatch = cellRegex.exec(rowHtml)) !== null) {
+    cells.push(stripHtmlTags(cellMatch[1] ?? '').replace(/\s+/g, ' ').trim());
+  }
+  return cells;
+}
+
+/**
+ * Supports both standard 2-cell [label, value] rows and ROVAN IMS personal.php
+ * 3-cell [label, td.horizontal_gap1 spacer, value] rows.
+ */
+function extractKeyValueFromRow(cells: string[]): [string, string] | null {
+  if (cells.length === 2) {
+    const key = (cells[0] ?? '').replace(/[:\-*]+$/g, '').trim();
+    const val = (cells[1] ?? '').trim();
+    if (key && val) return [key, val];
+  }
+
+  if (cells.length === 3 && (cells[1] === '' || cells[1] === ':')) {
+    const key = (cells[0] ?? '').replace(/[:\-*]+$/g, '').trim();
+    const val = (cells[2] ?? '').trim();
+    if (key && val) return [key, val];
+  }
+
+  return null;
+}
+
 function extractRawTableFields(html: string): Record<string, string> {
   const fields: Record<string, string> = {};
   const rowRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
   let rowMatch: RegExpExecArray | null;
 
   while ((rowMatch = rowRegex.exec(html)) !== null) {
-    const cells: string[] = [];
-    const cellRegex = /<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi;
-    let cellMatch: RegExpExecArray | null;
-    while ((cellMatch = cellRegex.exec(rowMatch[1] ?? '')) !== null) {
-      cells.push(stripHtmlTags(cellMatch[1] ?? '').replace(/\s+/g, ' ').trim());
-    }
-
-    if (cells.length === 2) {
-      const key = (cells[0] ?? '').replace(/[:\-*]+$/g, '').trim();
-      const val = (cells[1] ?? '').trim();
-      if (key.length > 1 && key.length <= 45 && val.length > 0 && val.length <= 120) {
-        fields[key] = val;
-      }
+    const cells = extractTableCells(rowMatch[1] ?? '');
+    const pair = extractKeyValueFromRow(cells);
+    if (!pair) continue;
+    const [key, val] = pair;
+    if (key.length > 1 && key.length <= 45 && val.length > 0 && val.length <= 120) {
+      fields[key] = val;
     }
   }
 
   return fields;
 }
 
-function extractFieldFromTablesAndLines(html: string, labels: string[]): string | null {
-  const rowRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
-  let rowMatch: RegExpExecArray | null;
-  while ((rowMatch = rowRegex.exec(html)) !== null) {
-    const cells: string[] = [];
-    const cellRegex = /<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi;
-    let cellMatch: RegExpExecArray | null;
-    while ((cellMatch = cellRegex.exec(rowMatch[1] ?? '')) !== null) {
-      cells.push(stripHtmlTags(cellMatch[1] ?? '').replace(/\s+/g, ' ').trim());
-    }
-
-    for (let i = 0; i < cells.length - 1; i++) {
-      const cellLabel = (cells[i] ?? '').toLowerCase().replace(/[:\-*]/g, '').trim();
-      const cellValue = (cells[i + 1] ?? '').trim();
-      if (!cellValue) continue;
-      if (
-        labels.some(
-          (lbl) => cellLabel === lbl.toLowerCase() || cellLabel.includes(lbl.toLowerCase())
-        )
-      ) {
-        if (cellValue.length <= 100 && !cellValue.includes('|')) {
-          return cellValue;
-        }
+function findFieldByLabels(
+  rawFields: Record<string, string>,
+  html: string,
+  labels: string[]
+): string | null {
+  for (const label of labels) {
+    const target = label.toLowerCase();
+    for (const [k, v] of Object.entries(rawFields)) {
+      const normalizedKey = k.toLowerCase().replace(/\./g, '').trim();
+      const normalizedTarget = target.replace(/\./g, '').trim();
+      if (normalizedKey === normalizedTarget || normalizedKey.includes(normalizedTarget)) {
+        return v;
       }
     }
   }
 
   const plainText = stripHtmlTags(html);
   for (const label of labels) {
-    const regex = new RegExp(`(?:^|\\n)\\s*${label}\\s*[:\\-]\\s*([^\\n\\r|]+)`, 'i');
+    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`(?:^|\\n)\\s*${escaped}\\s*[:\\-]\\s*([^\\n\\r|]+)`, 'i');
     const match = plainText.match(regex);
     if (match?.[1]) {
       const val = match[1].trim();
@@ -218,57 +256,51 @@ export function parseProfileFromPortalHtml(
   const combinedText = stripHtmlTags(combinedHtml);
   const rawFields = extractRawTableFields(combinedHtml);
 
-  const fullName = extractFieldFromTablesAndLines(combinedHtml, [
+  const fullName = findFieldByLabels(rawFields, combinedHtml, [
     'Student Name',
     'Candidate Name',
     'Name',
   ]);
-  const registerNumber = extractFieldFromTablesAndLines(combinedHtml, [
+  const registerNumber = findFieldByLabels(rawFields, combinedHtml, [
+    'Register No.',
     'Register No',
     'Reg No',
     'Registration No',
-    'University Register No',
   ]);
-  const deptRaw = extractFieldFromTablesAndLines(combinedHtml, [
+  const deptRaw = findFieldByLabels(rawFields, combinedHtml, [
     'Department',
     'Branch',
     'Programme',
     'Course',
   ]);
   const department = deptRaw ? detectDepartment(deptRaw) : detectDepartment(combinedText);
-  const batch = extractFieldFromTablesAndLines(combinedHtml, ['Batch', 'Academic Year']);
-  const regulation = extractFieldFromTablesAndLines(combinedHtml, ['Regulation']);
-  const semRaw = extractFieldFromTablesAndLines(combinedHtml, [
+  const batch = findFieldByLabels(rawFields, combinedHtml, ['Batch', 'Academic Year']);
+  const regulation = findFieldByLabels(rawFields, combinedHtml, ['Regulation']);
+  const semRaw = findFieldByLabels(rawFields, combinedHtml, [
     'Semester',
     'Current Semester',
     'Sem',
   ]);
-  const parsedSem = semRaw ? Number.parseInt(semRaw.replace(/\D/g, ''), 10) : NaN;
-  const semester =
-    Number.isFinite(parsedSem) && parsedSem >= 1 && parsedSem <= 8 ? parsedSem : null;
-  const section = extractFieldFromTablesAndLines(combinedHtml, ['Section', 'Sec']);
-  const mentorName = extractFieldFromTablesAndLines(combinedHtml, [
+  const semester = parseSemesterNumber(semRaw);
+  const section = findFieldByLabels(rawFields, combinedHtml, ['Section', 'Sec']);
+  const mentorName = findFieldByLabels(rawFields, combinedHtml, [
     'Mentor',
     'Faculty Advisor',
     'Class Advisor',
   ]);
-  const emailRaw = extractFieldFromTablesAndLines(combinedHtml, [
-    'Email',
-    'E-Mail',
-    'Mail ID',
-  ]);
+  const emailRaw = findFieldByLabels(rawFields, combinedHtml, ['Email', 'E-Mail', 'Mail ID']);
   const officialEmail = emailRaw && emailRaw.includes('@') ? emailRaw : null;
-  const phone = extractFieldFromTablesAndLines(combinedHtml, [
+  const phone = findFieldByLabels(rawFields, combinedHtml, [
+    'Student Mobile No',
     'Mobile',
     'Phone',
     'Contact No',
-    'Student Mobile',
   ]);
-  const busRoute = extractFieldFromTablesAndLines(combinedHtml, ['Bus Route', 'Route']);
+  const busRoute = findFieldByLabels(rawFields, combinedHtml, ['Bus Route', 'Route']);
 
   let hostelOrDayScholar: 'HOSTELLER' | 'DAY_SCHOLAR' | null = null;
   const lowerText = combinedText.toLowerCase();
-  if (lowerText.includes('hosteller') || lowerText.includes('hostel')) {
+  if (lowerText.includes('hosteller')) {
     hostelOrDayScholar = 'HOSTELLER';
   } else if (lowerText.includes('day scholar') || lowerText.includes('dayscholar')) {
     hostelOrDayScholar = 'DAY_SCHOLAR';
@@ -277,7 +309,7 @@ export function parseProfileFromPortalHtml(
   return {
     userId,
     registerNumber,
-    rollNumber,
+    rollNumber: findFieldByLabels(rawFields, combinedHtml, ['Roll No']) ?? rollNumber,
     fullName,
     department,
     batch,
@@ -294,94 +326,262 @@ export function parseProfileFromPortalHtml(
   };
 }
 
+/**
+ * Parses ROVAN IMS attendance.php monthly summary table (`MONTH | D | A | P`, `TOT`, `PERC`)
+ * inside `div#show_1_attdtl` (current semester), or falls back to subject-wise tables if present.
+ */
 export function parseAttendanceFromPortalHtml(
   htmlPages: string[],
   registerNumber: string | null,
   semester: number | null,
   userId: string
 ): AttendanceRecord | undefined {
-  const subjects: SubjectAttendance[] = [];
-
   for (const html of htmlPages) {
+    // Prefer active semester block div#show_1_attdtl if present
+    const sem1Match = html.match(/id\s*=\s*["']show_1_attdtl["'][^>]*>([\s\S]*?)<\/div>\s*(?:<div|<\/div)/i);
+    const scopeHtml = sem1Match?.[1] ?? html;
+
     const tableRegex = /<table\b[^>]*>([\s\S]*?)<\/table>/gi;
     let tableMatch: RegExpExecArray | null;
-    while ((tableMatch = tableRegex.exec(html)) !== null) {
+    while ((tableMatch = tableRegex.exec(scopeHtml)) !== null) {
       const tableHtml = tableMatch[1] ?? '';
       const rowRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
       let rowMatch: RegExpExecArray | null;
-      let headers: string[] = [];
+      let isRovanMonthlyTable = false;
+      let isSubjectTable = false;
+      const subjects: SubjectAttendance[] = [];
+      let totalDelivered: number | null = null;
+      let totalPresent: number | null = null;
+      let totalPerc: number | null = null;
 
       while ((rowMatch = rowRegex.exec(tableHtml)) !== null) {
-        const rowHtml = rowMatch[1] ?? '';
-        const ths = Array.from(rowHtml.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/gi)).map((m) =>
-          stripHtmlTags(m[1] ?? '').toLowerCase().trim()
-        );
-        if (ths.length > 0) {
-          headers = ths;
+        const cells = extractTableCells(rowMatch[1] ?? '');
+        if (cells.length === 0) continue;
+
+        const upperCells = cells.map((c) => c.toUpperCase());
+        if (
+          !isRovanMonthlyTable &&
+          upperCells[0] === 'MONTH' &&
+          upperCells.includes('D') &&
+          upperCells.includes('P')
+        ) {
+          isRovanMonthlyTable = true;
           continue;
         }
 
-        const tds = Array.from(rowHtml.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)).map((m) =>
-          stripHtmlTags(m[1] ?? '').replace(/\s+/g, ' ').trim()
-        );
-        if (tds.length < 3) continue;
+        if (
+          !isSubjectTable &&
+          upperCells.some((c) => c.includes('SUBJECT') || c.includes('COURSE')) &&
+          upperCells.some(
+            (c) => c.includes('ATTEND') || c.includes('PRESENT') || c.includes('TOTAL')
+          )
+        ) {
+          isSubjectTable = true;
+          continue;
+        }
 
-        const hasAttHeader =
-          headers.some((h) => h.includes('subject') || h.includes('course')) &&
-          headers.some(
-            (h) =>
-              h.includes('attend') ||
-              h.includes('present') ||
-              h.includes('total') ||
-              h.includes('%')
-          );
-        if (!hasAttHeader) continue;
+        if (isRovanMonthlyTable && cells.length >= 4) {
+          const label = (cells[0] ?? '').trim().toUpperCase();
+          const d = Number.parseFloat(cells[1] ?? '');
+          const p = Number.parseFloat(cells[3] ?? '');
 
-        const numbers = tds
-          .map((c) => Number.parseFloat(c.replace('%', '')))
-          .filter((n) => Number.isFinite(n));
-        if (numbers.length < 2) continue;
+          if (label === 'TOT' && Number.isFinite(d) && Number.isFinite(p)) {
+            totalDelivered = Math.round(d);
+            totalPresent = Math.round(p);
+            continue;
+          }
+          if (label === 'PERC') {
+            const pctVal = cells
+              .slice(1)
+              .map((c) => Number.parseFloat(c.replace('%', '')))
+              .find((n) => Number.isFinite(n));
+            if (pctVal !== undefined) {
+              totalPerc = pctVal;
+            }
+            continue;
+          }
+          if (Number.isFinite(d) && Number.isFinite(p) && d > 0) {
+            subjects.push({
+              subjectCode: label,
+              subjectName: 'Monthly Attendance',
+              facultyName: '',
+              attendedClasses: Math.round(p),
+              totalClasses: Math.round(d),
+              percentage: Math.round((p / d) * 10000) / 100,
+            });
+          }
+        } else if (isSubjectTable && cells.length >= 3) {
+          const numbers = cells
+            .map((c) => Number.parseFloat(c.replace('%', '')))
+            .filter((n) => Number.isFinite(n));
+          if (numbers.length >= 2) {
+            const attended = Math.max(0, Math.round(numbers[0] ?? 0));
+            const total = Math.max(attended, Math.round(numbers[1] ?? 0));
+            if (total > 0) {
+              subjects.push({
+                subjectCode: cells[0] ?? 'SUB',
+                subjectName: cells[1] ?? cells[0] ?? 'Subject',
+                facultyName: '',
+                attendedClasses: attended,
+                totalClasses: total,
+                percentage: Math.round((attended / total) * 10000) / 100,
+              });
+            }
+          }
+        }
+      }
 
-        const subjectCode = tds[0] ?? 'SUB';
-        const subjectName = tds[1] ?? subjectCode;
-        const attended = Math.max(0, Math.round(numbers[0] ?? 0));
-        const total = Math.max(attended, Math.round(numbers[1] ?? 0));
-        const pct =
-          total > 0
-            ? Math.round((attended / total) * 10000) / 100
-            : Math.min(100, Math.max(0, numbers[numbers.length - 1] ?? 0));
+      if (subjects.length > 0 || (totalDelivered !== null && totalPresent !== null)) {
+        const overallAttended =
+          totalPresent ?? subjects.reduce((sum, s) => sum + s.attendedClasses, 0);
+        const overallTotal =
+          totalDelivered ?? subjects.reduce((sum, s) => sum + s.totalClasses, 0);
+        const overallPercentage =
+          totalPerc ??
+          (overallTotal > 0 ? Math.round((overallAttended / overallTotal) * 10000) / 100 : 0);
 
-        if (total > 0) {
-          subjects.push({
-            subjectCode,
-            subjectName,
-            facultyName: '',
-            attendedClasses: attended,
-            totalClasses: total,
-            percentage: pct,
+        return {
+          userId,
+          registerNumber,
+          semester,
+          overallAttended,
+          overallTotal,
+          overallPercentage,
+          odHoursCredited: 0,
+          lastSyncedAt: new Date().toISOString(),
+          subjects,
+        };
+      }
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * Parses ROVAN IMS CIA performance page (`table.tbl_int` with `Course Code | Course Name | Internal Mark`).
+ */
+export function parseCiaFromPortalHtml(
+  htmlPages: string[],
+  registerNumber: string | null,
+  semester: number | null,
+  userId: string
+): ExamPerformance | undefined {
+  for (const html of htmlPages) {
+    if (!html.includes('tbl_int') && !html.includes('Internal Mark')) continue;
+
+    const tblMatch = html.match(/<table\b[^>]*class\s*=\s*["'][^"']*tbl_int[^"']*["'][^>]*>([\s\S]*?)<\/table>/i);
+    if (!tblMatch?.[1]) continue;
+
+    const subjects: SubjectAssessment[] = [];
+    const rowRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
+    let rowMatch: RegExpExecArray | null;
+    while ((rowMatch = rowRegex.exec(tblMatch[1])) !== null) {
+      const cells = extractTableCells(rowMatch[1] ?? '');
+      if (cells.length < 3) continue;
+      if ((cells[0] ?? '').toLowerCase().includes('course code')) continue;
+
+      const score = Number.parseFloat(cells[2] ?? '');
+      if (!Number.isFinite(score)) continue;
+
+      subjects.push({
+        subjectCode: cells[0] ?? 'SUB',
+        subjectName: cells[1] ?? cells[0] ?? 'Course',
+        credits: 3,
+        assessments: [{ label: 'Internal Mark', scoredMarks: score, maxMarks: 40 }],
+        totalScored: score,
+        totalMax: 40,
+        gradeStatus: score >= 16 ? 'PASS' : 'PENDING',
+      });
+    }
+
+    if (subjects.length > 0) {
+      return {
+        userId,
+        registerNumber,
+        semester,
+        assessmentType: 'CIA',
+        academicYear: null,
+        cgpa: null,
+        subjects,
+        lastSyncedAt: new Date().toISOString(),
+      };
+    }
+  }
+
+  return undefined;
+}
+
+function extractBalancedDivInnerHtml(html: string, startTagIndex: number): { inner: string; endIndex: number } | null {
+  const openEnd = html.indexOf('>', startTagIndex);
+  if (openEnd < 0) return null;
+
+  let depth = 1;
+  const tagRegex = /<\/?div\b[^>]*>/gi;
+  tagRegex.lastIndex = openEnd + 1;
+
+  let match: RegExpExecArray | null;
+  while ((match = tagRegex.exec(html)) !== null) {
+    if (match[0].startsWith('</')) {
+      depth--;
+      if (depth === 0) {
+        return {
+          inner: html.slice(openEnd + 1, match.index),
+          endIndex: tagRegex.lastIndex,
+        };
+      }
+    } else {
+      depth++;
+    }
+  }
+  return null;
+}
+
+/**
+ * Parses ROVAN IMS `notice_board.php` cards (`div#width > div` with [date, message, issuer]).
+ */
+export function parseNoticesFromPortalHtml(htmlPages: string[]): Circular[] {
+  const circulars: Circular[] = [];
+  for (const html of htmlPages) {
+    if (!html.includes('NOTICE BOARD') && !html.includes('notice_board')) continue;
+
+    const widthIdx = html.search(/<div\b[^>]*id\s*=\s*["']width["'][^>]*>/i);
+    const scope =
+      widthIdx >= 0 ? (extractBalancedDivInnerHtml(html, widthIdx)?.inner ?? html) : html;
+
+    const cardStartRegex = /<div\b[^>]*id\s*=\s*["'](\d+)["'][^>]*>/gi;
+    let cardStart: RegExpExecArray | null;
+    while ((cardStart = cardStartRegex.exec(scope)) !== null) {
+      const cardId = cardStart[1] ?? String(circulars.length + 1);
+      const block = extractBalancedDivInnerHtml(scope, cardStart.index);
+      if (!block) continue;
+      cardStartRegex.lastIndex = block.endIndex;
+
+      const innerDivs = Array.from(block.inner.matchAll(/<div\b[^>]*>([\s\S]*?)<\/div>/gi)).map(
+        (m) => stripHtmlTags(m[1] ?? '').replace(/\s+/g, ' ').trim()
+      );
+
+      if (innerDivs.length >= 2) {
+        const publishedAt = innerDivs[0] ?? new Date().toISOString();
+        const content = innerDivs[1] ?? '';
+        const issuedBy = innerDivs[2] ?? 'JIT Portal';
+        if (content.length >= 4) {
+          circulars.push({
+            id: `portal-notice-${cardId}`,
+            referenceCode: `PORTAL/${cardId}`,
+            title: content.slice(0, 72) + (content.length > 72 ? '...' : ''),
+            content,
+            department: 'ALL',
+            issuedBy,
+            authorRole: 'ADMIN',
+            isPinned: false,
+            publishedAt,
           });
         }
       }
     }
   }
-
-  if (subjects.length === 0) return undefined;
-
-  const overallAttended = subjects.reduce((sum, s) => sum + s.attendedClasses, 0);
-  const overallTotal = subjects.reduce((sum, s) => sum + s.totalClasses, 0);
-
-  return {
-    userId,
-    registerNumber,
-    semester,
-    overallAttended,
-    overallTotal,
-    overallPercentage:
-      overallTotal > 0 ? Math.round((overallAttended / overallTotal) * 10000) / 100 : 0,
-    odHoursCredited: 0,
-    lastSyncedAt: new Date().toISOString(),
-    subjects,
-  };
+  return circulars;
 }
 
 export function buildSyncPayloadFromPortalPages(
@@ -397,10 +597,19 @@ export function buildSyncPayloadFromPortalPages(
     profile.semester,
     userId
   );
+  const cia = parseCiaFromPortalHtml(
+    htmlPages,
+    profile.registerNumber,
+    profile.semester,
+    userId
+  );
+  const circulars = parseNoticesFromPortalHtml(htmlPages);
 
   return {
     sourceUrl,
     profile,
     attendance,
+    cia,
+    circulars: circulars.length > 0 ? circulars : undefined,
   };
 }

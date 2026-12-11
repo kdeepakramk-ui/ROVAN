@@ -16,65 +16,107 @@ const MOCK_LOGIN_HTML = `
   </form>
 </body></html>`;
 
-const MOCK_DASHBOARD_HTML = `
+const MOCK_SHELL_HTML = `
 <html><body>
-  <nav>
-    <a href="profile.php">Student Profile</a>
-    <a href="attendance.php">Attendance</a>
-  </nav>
-  <div>Welcome, Student Dashboard</div>
+  <iframe id="forms" name="forms" src="home.php"></iframe>
 </body></html>`;
 
-const MOCK_PROFILE_HTML = `
+const MOCK_PERSONAL_PHP_HTML = `
 <html><body>
+  <div class="jumbotron">PROFILE</div>
   <table>
-    <tr><td>Student Name</td><td>Karthikeyan R</td></tr>
-    <tr><td>Register No</td><td>210622205042</td></tr>
-    <tr><td>Department</td><td>Information Technology</td></tr>
-    <tr><td>Semester</td><td>6</td></tr>
-    <tr><td>Mentor</td><td>Dr. Revathi S</td></tr>
+    <tr><td>Roll No</td><td class="horizontal_gap1"></td><td>22IT042</td></tr>
+    <tr></tr>
+    <tr><td>Name</td><td class="horizontal_gap1"></td><td>Karthikeyan R</td></tr>
+    <tr><td>Admission No.</td><td class="horizontal_gap1"></td><td>JIT22-042</td></tr>
+    <tr><td>Register No.</td><td class="horizontal_gap1"></td><td>210622205042</td></tr>
+    <tr><td>Batch</td><td class="horizontal_gap1"></td><td>2022-2026</td></tr>
+    <tr><td>Semester</td><td class="horizontal_gap1"></td><td>IV</td></tr>
+    <tr><td>Department</td><td class="horizontal_gap1"></td><td>B.Tech Information Technology</td></tr>
+    <tr><td>Student Mobile No</td><td class="horizontal_gap1"></td><td>9876543210</td></tr>
   </table>
 </body></html>`;
 
-const MOCK_ATTENDANCE_HTML = `
+const MOCK_ATTENDANCE_PHP_HTML = `
 <html><body>
-  <table>
-    <tr><th>Subject Code</th><th>Subject Name</th><th>Attended</th><th>Total</th></tr>
-    <tr><td>CCS356</td><td>OOSE</td><td>36</td><td>40</td></tr>
+  <div id="div_attendance">
+    <div id="show_1_attdtl" class="aa">
+      <table class="display_font">
+        <tr><td>MONTH</td><td>D</td><td>A</td><td>P</td></tr>
+        <tr><td>NOV</td><td>20</td><td>2</td><td>18</td></tr>
+        <tr><td>DEC</td><td>20</td><td>2</td><td>18</td></tr>
+        <tr><td>TOT</td><td>40</td><td>4</td><td>36</td></tr>
+        <tr><td>PERC</td><td>90%</td><td></td><td></td></tr>
+      </table>
+    </div>
+  </div>
+</body></html>`;
+
+const MOCK_CIA_HTML = `
+<html><body>
+  <div class="jumbotron">EXAM - CIA</div>
+  <table class="tbl_int">
+    <tr><td>Course Code</td><td>Course Name</td><td>Internal Mark</td></tr>
+    <tr><td>CCS356</td><td>Object Oriented Software Engineering</td><td>36</td></tr>
   </table>
 </body></html>`;
 
-describe('RovanPortalClient (jitsriperumbudur.org/studentlogin/ integration)', () => {
-  it('authenticates on studentlogin, fetches profile first, and hydrates /api/v1/bridge/profile', async () => {
+const MOCK_NOTICE_BOARD_HTML = `
+<html><body>
+  <div class="jumbotron">NOTICE BOARD</div>
+  <form id="frmSOReg"><div id="width">
+    <div id="1" style="background-color:#F6F7F8;">
+      <div>10 - Dec - 2026</div>
+      <div>End semester practical exam schedule published</div>
+      <div><b>JIT COE OFFICE</b></div>
+    </div>
+  </div></form>
+</body></html>`;
+
+describe('RovanPortalClient (jitsriperumbudur.org/studentlogin/ ROVAN IMS integration)', () => {
+  it('authenticates on login.php, fetches personal.php/attendance.php/CIA/notices, and returns null for absent fields', async () => {
     const fakeFetch: typeof fetch = async (input, init) => {
       const url = typeof input === 'string' ? input : input.toString();
 
       if (url === 'https://jitsriperumbudur.org/studentlogin/' && (!init?.method || init.method === 'GET')) {
-        return new Response(MOCK_LOGIN_HTML, {
-          status: 200,
-          headers: { 'set-cookie': 'PHPSESSID=sess-123; path=/' },
+        return new Response('', {
+          status: 302,
+          headers: {
+            location: 'login.php?done=/studentlogin/',
+            'set-cookie': 'PHPSESSID=sess-123; path=/',
+          },
         });
+      }
+
+      if (url.includes('login.php') && (!init?.method || init.method === 'GET')) {
+        return new Response(MOCK_LOGIN_HTML, { status: 200 });
       }
 
       if (url.includes('?action=process') && init?.method === 'POST') {
         const body = String(init.body ?? '');
         if (body.includes('user_name=22IT042') && body.includes('pass_word=realpass')) {
-          return new Response('', {
-            status: 302,
-            headers: { location: 'dashboard.php' },
-          });
+          return new Response(MOCK_SHELL_HTML, { status: 200 });
         }
         return new Response(MOCK_LOGIN_HTML, { status: 200 });
       }
 
-      if (url.endsWith('dashboard.php')) {
-        return new Response(MOCK_DASHBOARD_HTML, { status: 200 });
-      }
-      if (url.endsWith('profile.php')) {
-        return new Response(MOCK_PROFILE_HTML, { status: 200 });
+      if (url.endsWith('personal.php')) {
+        return new Response(MOCK_PERSONAL_PHP_HTML, { status: 200 });
       }
       if (url.endsWith('attendance.php')) {
-        return new Response(MOCK_ATTENDANCE_HTML, { status: 200 });
+        return new Response(MOCK_ATTENDANCE_PHP_HTML, { status: 200 });
+      }
+      if (url.includes('type=CA')) {
+        return new Response(MOCK_CIA_HTML, { status: 200 });
+      }
+      if (url.includes('type=ESA')) {
+        return new Response('<html><body>No recent records</body></html>', { status: 200 });
+      }
+      if (url.endsWith('notice_board.php')) {
+        return new Response(MOCK_NOTICE_BOARD_HTML, { status: 200 });
+      }
+      if (url.endsWith('view_exam_application.php')) {
+        return new Response('<html><body>Please Contact College Office</body></html>', { status: 200 });
       }
 
       return new Response('Not Found', { status: 404 });
@@ -91,14 +133,12 @@ describe('RovanPortalClient (jitsriperumbudur.org/studentlogin/ integration)', (
       portalClient,
     });
 
-    // Wrong password rejected with 401
     const failLogin = await request(app).post('/api/v1/auth/login').send({
       rollNumber: '22IT042',
       password: 'wrongpass',
     });
     expect(failLogin.status).toBe(401);
 
-    // Valid login fetches profile immediately from website
     const okLogin = await request(app).post('/api/v1/auth/login').send({
       rollNumber: '22IT042',
       password: 'realpass',
@@ -107,33 +147,45 @@ describe('RovanPortalClient (jitsriperumbudur.org/studentlogin/ integration)', (
     expect(okLogin.body.data.user.name).toBe('Karthikeyan R');
     expect(okLogin.body.data.user.department).toBe('IT');
     expect(okLogin.body.data.profile.registerNumber).toBe('210622205042');
-    expect(okLogin.body.data.profile.mentorName).toBe('Dr. Revathi S');
+    expect(okLogin.body.data.profile.semester).toBe(4);
+    expect(okLogin.body.data.profile.batch).toBe('2022-2026');
+    expect(okLogin.body.data.profile.phone).toBe('9876543210');
+    expect(okLogin.body.data.profile.rawFields['Admission No.']).toBe('JIT22-042');
+    // Fields absent from personal.php strictly stay null
+    expect(okLogin.body.data.profile.section).toBeNull();
+    expect(okLogin.body.data.profile.mentorName).toBeNull();
+    expect(okLogin.body.data.profile.officialEmail).toBeNull();
 
     const token = okLogin.body.data.token as string;
-    const profileRes = await request(app)
-      .get('/api/v1/bridge/profile')
-      .set('Authorization', `Bearer ${token}`);
-    expect(profileRes.status).toBe(200);
-    expect(profileRes.body.data.fullName).toBe('Karthikeyan R');
-    expect(profileRes.body.data.section).toBeNull();
-    expect(profileRes.body.data.batch).toBeNull();
-    expect(profileRes.body.data.officialEmail).toBeNull();
-
     const attRes = await request(app)
       .get('/api/v1/bridge/attendance')
       .set('Authorization', `Bearer ${token}`);
     expect(attRes.status).toBe(200);
+    expect(attRes.body.data.overallTotal).toBe(40);
+    expect(attRes.body.data.overallAttended).toBe(36);
     expect(attRes.body.data.overallPercentage).toBe(90);
+
+    const ciaRes = await request(app)
+      .get('/api/v1/bridge/cia')
+      .set('Authorization', `Bearer ${token}`);
+    expect(ciaRes.status).toBe(200);
+    expect(ciaRes.body.data.subjects[0].subjectCode).toBe('CCS356');
+    expect(ciaRes.body.data.subjects[0].totalScored).toBe(36);
+
+    const noticeRes = await request(app)
+      .get('/api/v1/circulars')
+      .set('Authorization', `Bearer ${token}`);
+    expect(noticeRes.status).toBe(200);
+    expect(noticeRes.body.data.some((c: { issuedBy: string }) => c.issuedBy === 'JIT COE OFFICE')).toBe(true);
   });
 
   it('refuses with 403 PORTAL_CAPTCHA_REQUIRED when captcha_security is Y', async () => {
-    const captchaHtml = MOCK_LOGIN_HTML.replace('value="N"', 'value="Y"').replace(
+    const captchaHtml = MOCK_LOGIN_HTML.replace(
       'id="captcha_security" name="captcha_security" value="N"',
       'id="captcha_security" name="captcha_security" value="Y"'
     );
 
-    const fakeFetch: typeof fetch = async () =>
-      new Response(captchaHtml, { status: 200 });
+    const fakeFetch: typeof fetch = async () => new Response(captchaHtml, { status: 200 });
 
     const portalClient = new RovanPortalClient(
       'https://jitsriperumbudur.org/studentlogin/',
