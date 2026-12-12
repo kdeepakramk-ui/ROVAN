@@ -22,33 +22,43 @@ const MOCK_SHELL_HTML = `
 </body></html>`;
 
 const MOCK_PERSONAL_PHP_HTML = `
-<html><body>
+<html><head><title> - PERSONAL DETAILS</title></head><body>
   <div class="jumbotron">PROFILE</div>
   <table>
     <tr><td>Roll No</td><td class="horizontal_gap1"></td><td>22IT042</td></tr>
     <tr></tr>
     <tr><td>Name</td><td class="horizontal_gap1"></td><td>Karthikeyan R</td></tr>
-    <tr><td>Admission No.</td><td class="horizontal_gap1"></td><td>JIT22-042</td></tr>
+    <tr><td>Admission No.</td><td class="horizontal_gap1"></td><td></td></tr>
     <tr><td>Register No.</td><td class="horizontal_gap1"></td><td>210622205042</td></tr>
     <tr><td>Batch</td><td class="horizontal_gap1"></td><td>2022-2026</td></tr>
-    <tr><td>Semester</td><td class="horizontal_gap1"></td><td>IV</td></tr>
-    <tr><td>Department</td><td class="horizontal_gap1"></td><td>B.Tech Information Technology</td></tr>
-    <tr><td>Student Mobile No</td><td class="horizontal_gap1"></td><td>9876543210</td></tr>
+    <tr><td>Semester</td><td class="horizontal_gap1"></td><td>SEM IV</td></tr>
+    <tr><td>Department</td><td class="horizontal_gap1"></td><td>Information Technology</td></tr>
+    <tr><td>Student Mobile No</td><td class="horizontal_gap1"></td><td></td></tr>
+    <tr><td>Father Name</td><td class="horizontal_gap1"></td><td>Ramesh</td></tr>
+    <tr><td>Father Mobile No</td><td class="horizontal_gap1"></td><td>7305548814</td></tr>
   </table>
 </body></html>`;
 
 const MOCK_ATTENDANCE_PHP_HTML = `
-<html><body>
+<html><head><title> - ATTENDANCE</title></head><body>
   <div id="div_attendance">
     <table class="display_font"><tr><td>
       <table><tr><td><select><option value="1">SEM IV</option></select></td></tr></table>
       <div id="show_1_attdtl" class="aa">
         <table class="display_font">
           <tr><td>MONTH</td><td>D</td><td>A</td><td>P</td></tr>
-          <tr><td>NOV</td><td>20</td><td>2</td><td>18</td></tr>
-          <tr><td>DEC</td><td>20</td><td>2</td><td>18</td></tr>
-          <tr><td>TOT</td><td>40</td><td>4</td><td>36</td></tr>
-          <tr><td>PERC</td><td>100</td><td>10.00</td><td>90.00</td></tr>
+          <tr><td>NOV</td><td>10</td><td>2</td><td>8</td></tr>
+          <tr><td>DEC</td><td>9</td><td>1</td><td>8</td></tr>
+          <tr><td>TOT</td><td>19</td><td>3</td><td>16</td></tr>
+          <tr><td>PERC</td><td>100</td><td>15.79</td><td>84.21</td></tr>
+        </table>
+      </div>
+      <div id="show_2_attdtl" class="aa">
+        <table class="display_font">
+          <tr><td>MONTH</td><td>D</td><td>A</td><td>P</td></tr>
+          <tr><td>JUN</td><td>70</td><td>2</td><td>68</td></tr>
+          <tr><td>TOT</td><td>70</td><td>2</td><td>68</td></tr>
+          <tr><td>PERC</td><td>100</td><td>2.86</td><td>97.14</td></tr>
         </table>
       </div>
     </td></tr></table>
@@ -58,10 +68,20 @@ const MOCK_ATTENDANCE_PHP_HTML = `
 const MOCK_CIA_HTML = `
 <html><body>
   <div class="jumbotron">EXAM - CIA</div>
-  <table class="tbl_int">
-    <tr><td>Course Code</td><td>Course Name</td><td>Internal Mark</td></tr>
-    <tr><td>CCS356</td><td>Object Oriented Software Engineering</td><td>36</td></tr>
-  </table>
+  <select onchange="show_int_exam(this.value);">
+    <option value="1">SEM III</option>
+  </select>
+  <div id="show_int_1_dtl">
+    <table class="tbl_int">
+      <tr><td>Course Code</td><td>Course Name</td><td>Internal Mark</td></tr>
+      <tr><td>CCS356</td><td>Object Oriented Software Engineering</td><td>36</td></tr>
+    </table>
+    <table><tr><td>CIE I</td></tr></table>
+    <table>
+      <tr><td>Course Code</td><td>Course Name</td><td>Conducted Mark</td><td>Obtained Mark</td></tr>
+      <tr><td>CCS356</td><td>Object Oriented Software Engineering</td><td>50</td><td>42</td></tr>
+    </table>
+  </div>
 </body></html>`;
 
 const MOCK_NOTICE_BOARD_HTML = `
@@ -153,8 +173,11 @@ describe('RovanPortalClient (jitsriperumbudur.org/studentlogin/ ROVAN IMS integr
     expect(okLogin.body.data.profile.registerNumber).toBe('210622205042');
     expect(okLogin.body.data.profile.semester).toBe(4);
     expect(okLogin.body.data.profile.batch).toBe('2022-2026');
-    expect(okLogin.body.data.profile.phone).toBe('9876543210');
-    expect(okLogin.body.data.profile.rawFields['Admission No.']).toBe('JIT22-042');
+    // Student Mobile No is blank so phone must stay null (never Father Mobile No)
+    expect(okLogin.body.data.profile.phone).toBeNull();
+    expect(okLogin.body.data.profile.rawFields['Father Mobile No']).toBe('7305548814');
+    expect(okLogin.body.data.profile.rawFields['Course Code']).toBeUndefined();
+    expect(okLogin.body.data.profile.rawFields['Attendance SEM IV']).toBe('16/19 (84.21%)');
     // Fields absent from personal.php strictly stay null
     expect(okLogin.body.data.profile.section).toBeNull();
     expect(okLogin.body.data.profile.mentorName).toBeNull();
@@ -165,16 +188,18 @@ describe('RovanPortalClient (jitsriperumbudur.org/studentlogin/ ROVAN IMS integr
       .get('/api/v1/bridge/attendance')
       .set('Authorization', `Bearer ${token}`);
     expect(attRes.status).toBe(200);
-    expect(attRes.body.data.overallTotal).toBe(40);
-    expect(attRes.body.data.overallAttended).toBe(36);
-    expect(attRes.body.data.overallPercentage).toBe(90);
+    expect(attRes.body.data.overallTotal).toBe(19);
+    expect(attRes.body.data.overallAttended).toBe(16);
+    expect(attRes.body.data.overallPercentage).toBe(84.21);
 
     const ciaRes = await request(app)
       .get('/api/v1/bridge/cia')
       .set('Authorization', `Bearer ${token}`);
     expect(ciaRes.status).toBe(200);
+    expect(ciaRes.body.data.semester).toBe(3);
     expect(ciaRes.body.data.subjects[0].subjectCode).toBe('CCS356');
     expect(ciaRes.body.data.subjects[0].totalScored).toBe(36);
+    expect(ciaRes.body.data.subjects[0].assessments.some((a: { label: string }) => a.label === 'CIE I')).toBe(true);
 
     const noticeRes = await request(app)
       .get('/api/v1/circulars')
@@ -211,7 +236,7 @@ describe('RovanPortalClient (jitsriperumbudur.org/studentlogin/ ROVAN IMS integr
       .set('Authorization', `Bearer ${token}`);
     expect(allValuesRes.status).toBe(200);
     expect(allValuesRes.body.data.profile.fullName).toBe('Karthikeyan R');
-    expect(allValuesRes.body.data.attendance.overallPercentage).toBe(90);
+    expect(allValuesRes.body.data.attendance.overallPercentage).toBe(84.21);
     expect(allValuesRes.body.data.cia.subjects).toHaveLength(1);
     expect(allValuesRes.body.data.circulars).toHaveLength(1);
   });
