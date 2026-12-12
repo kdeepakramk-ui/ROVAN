@@ -69,7 +69,15 @@ export const App: React.FC = () => {
     }
   }, [api]);
 
+  const isPortalHost = () => {
+    const h = window.location.hostname.toLowerCase();
+    return h.endsWith('jitsriperumbudur.org') || h.endsWith('jeppiaarinstitute.org');
+  };
+
   const syncActivePortal = async (loggedInUser: User) => {
+    if (!isPortalHost()) {
+      return;
+    }
     const collected = collectPortalDataFromDom(loggedInUser);
     if (collected.isLoginPage) {
       return;
@@ -116,6 +124,12 @@ export const App: React.FC = () => {
     if (!user) return;
     setSyncMessage(null);
     setAuthError(null);
+    if (!isPortalHost()) {
+      setSyncMessage(
+        'On localhost preview, sign out & sign in to refresh directly from jitsriperumbudur.org.'
+      );
+      return;
+    }
     try {
       const collected = collectPortalDataFromDom(user);
       if (collected.isLoginPage) {

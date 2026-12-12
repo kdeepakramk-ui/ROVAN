@@ -85,7 +85,29 @@ export class LivePortalBridgeAdapter implements ICollegeDataAdapter {
     const syncedModules: string[] = [];
 
     if (payload.profile) {
-      existing.profile = { ...payload.profile, userId: user.id };
+      const prev = existing.profile;
+      const incoming = payload.profile;
+      existing.profile = {
+        userId: user.id,
+        rollNumber: incoming.rollNumber || prev?.rollNumber || user.rollNumber,
+        registerNumber: incoming.registerNumber ?? prev?.registerNumber ?? null,
+        fullName: incoming.fullName ?? prev?.fullName ?? null,
+        department: incoming.department ?? prev?.department ?? null,
+        batch: incoming.batch ?? prev?.batch ?? null,
+        regulation: incoming.regulation ?? prev?.regulation ?? null,
+        semester: incoming.semester ?? prev?.semester ?? null,
+        section: incoming.section ?? prev?.section ?? null,
+        mentorName: incoming.mentorName ?? prev?.mentorName ?? null,
+        hostelOrDayScholar: incoming.hostelOrDayScholar ?? prev?.hostelOrDayScholar ?? null,
+        busRoute: incoming.busRoute ?? prev?.busRoute ?? null,
+        officialEmail: incoming.officialEmail ?? prev?.officialEmail ?? null,
+        phone: incoming.phone ?? prev?.phone ?? null,
+        sourceUrl: incoming.sourceUrl ?? prev?.sourceUrl ?? null,
+        rawFields:
+          prev?.rawFields || incoming.rawFields
+            ? { ...(prev?.rawFields ?? {}), ...(incoming.rawFields ?? {}) }
+            : undefined,
+      };
       syncedModules.push('profile');
     }
     if (payload.attendance) {

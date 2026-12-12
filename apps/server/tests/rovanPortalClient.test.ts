@@ -40,15 +40,18 @@ const MOCK_PERSONAL_PHP_HTML = `
 const MOCK_ATTENDANCE_PHP_HTML = `
 <html><body>
   <div id="div_attendance">
-    <div id="show_1_attdtl" class="aa">
-      <table class="display_font">
-        <tr><td>MONTH</td><td>D</td><td>A</td><td>P</td></tr>
-        <tr><td>NOV</td><td>20</td><td>2</td><td>18</td></tr>
-        <tr><td>DEC</td><td>20</td><td>2</td><td>18</td></tr>
-        <tr><td>TOT</td><td>40</td><td>4</td><td>36</td></tr>
-        <tr><td>PERC</td><td>100</td><td>10.00</td><td>90.00</td></tr>
-      </table>
-    </div>
+    <table class="display_font"><tr><td>
+      <table><tr><td><select><option value="1">SEM IV</option></select></td></tr></table>
+      <div id="show_1_attdtl" class="aa">
+        <table class="display_font">
+          <tr><td>MONTH</td><td>D</td><td>A</td><td>P</td></tr>
+          <tr><td>NOV</td><td>20</td><td>2</td><td>18</td></tr>
+          <tr><td>DEC</td><td>20</td><td>2</td><td>18</td></tr>
+          <tr><td>TOT</td><td>40</td><td>4</td><td>36</td></tr>
+          <tr><td>PERC</td><td>100</td><td>10.00</td><td>90.00</td></tr>
+        </table>
+      </div>
+    </td></tr></table>
   </div>
 </body></html>`;
 
@@ -178,6 +181,30 @@ describe('RovanPortalClient (jitsriperumbudur.org/studentlogin/ ROVAN IMS integr
       .set('Authorization', `Bearer ${token}`);
     expect(noticeRes.status).toBe(200);
     expect(noticeRes.body.data.some((c: { issuedBy: string }) => c.issuedBy === 'JIT COE OFFICE')).toBe(true);
+
+    // Subsequent null sync must never overwrite existing real profile fields
+    const nullSync = await request(app)
+      .post('/api/v1/bridge/sync')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        sourceUrl: 'http://localhost:5173/',
+        profile: {
+          userId: 'usr-1',
+          registerNumber: null,
+          rollNumber: '22IT042',
+          fullName: null,
+          department: null,
+          batch: null,
+          regulation: null,
+          semester: null,
+          section: null,
+          mentorName: null,
+          hostelOrDayScholar: null,
+          officialEmail: null,
+          phone: null,
+        },
+      });
+    expect(nullSync.status).toBe(200);
 
     const allValuesRes = await request(app)
       .get('/api/v1/bridge/all-values')

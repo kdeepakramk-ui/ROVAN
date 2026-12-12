@@ -41,6 +41,8 @@ class CookieJar {
 }
 
 const ROVAN_PORTAL_PATHS = [
+  'home.php',
+  'personal.php?type=stulogin',
   'personal.php',
   'attendance.php',
   'exam.php?act=viewscreen&1&type=CA',

@@ -342,122 +342,118 @@ export function parseAttendanceFromPortalHtml(
     const scopeHtml =
       sem1Idx >= 0 ? (extractBalancedDivInnerHtml(html, sem1Idx)?.inner ?? html) : html;
 
-    const tableRegex = /<table\b[^>]*>([\s\S]*?)<\/table>/gi;
-    let tableMatch: RegExpExecArray | null;
-    while ((tableMatch = tableRegex.exec(scopeHtml)) !== null) {
-      const tableHtml = tableMatch[1] ?? '';
-      const rowRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
-      let rowMatch: RegExpExecArray | null;
-      let isRovanMonthlyTable = false;
-      let isSubjectTable = false;
-      const subjects: SubjectAttendance[] = [];
-      let totalDelivered: number | null = null;
-      let totalPresent: number | null = null;
-      let totalPerc: number | null = null;
+    // Scan <tr> rows directly so outer wrapper tables (div_attendance > table.display_font) never hide inner rows
+    const rowRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
+    let rowMatch: RegExpExecArray | null;
+    let isRovanMonthlyTable = false;
+    let isSubjectTable = false;
+    const subjects: SubjectAttendance[] = [];
+    let totalDelivered: number | null = null;
+    let totalPresent: number | null = null;
+    let totalPerc: number | null = null;
 
-      while ((rowMatch = rowRegex.exec(tableHtml)) !== null) {
-        const cells = extractTableCells(rowMatch[1] ?? '');
-        if (cells.length === 0) continue;
+    while ((rowMatch = rowRegex.exec(scopeHtml)) !== null) {
+      const cells = extractTableCells(rowMatch[1] ?? '');
+      if (cells.length === 0 || cells.length > 6) continue;
 
-        const upperCells = cells.map((c) => c.toUpperCase());
-        if (
-          !isRovanMonthlyTable &&
-          upperCells[0] === 'MONTH' &&
-          upperCells.includes('D') &&
-          upperCells.includes('P')
-        ) {
-          isRovanMonthlyTable = true;
+      const upperCells = cells.map((c) => c.toUpperCase());
+      if (upperCells[0] === 'MONTH' && upperCells.includes('D') && upperCells.includes('P')) {
+        isRovanMonthlyTable = true;
+        isSubjectTable = false;
+        continue;
+      }
+
+      if (
+        !isRovanMonthlyTable &&
+        upperCells.some((c) => c.includes('SUBJECT') || c.includes('COURSE')) &&
+        upperCells.some((c) => c.includes('ATTEND') || c.includes('PRESENT') || c.includes('TOTAL'))
+      ) {
+        isSubjectTable = true;
+        continue;
+      }
+
+      if (isRovanMonthlyTable && cells.length >= 4) {
+        const label = (cells[0] ?? '').trim().toUpperCase();
+        const d = Number.parseFloat(cells[1] ?? '');
+        const p = Number.parseFloat(cells[3] ?? '');
+
+        if (label === 'TOT' && Number.isFinite(d) && Number.isFinite(p)) {
+          totalDelivered = Math.round(d);
+          totalPresent = Math.round(p);
           continue;
         }
-
-        if (
-          !isSubjectTable &&
-          upperCells.some((c) => c.includes('SUBJECT') || c.includes('COURSE')) &&
-          upperCells.some(
-            (c) => c.includes('ATTEND') || c.includes('PRESENT') || c.includes('TOTAL')
-          )
-        ) {
-          isSubjectTable = true;
+        if (label === 'PERC') {
+          // ROVAN attendance.php columns: MONTH | D (100) | A (Absent %) | P (Present %)
+          const pCell = Number.parseFloat((cells[3] ?? '').replace('%', ''));
+          if (Number.isFinite(pCell)) {
+            totalPerc = pCell;
+          } else {
+            const numericCols = cells
+              .slice(1)
+              .map((c) => Number.parseFloat(c.replace('%', '')))
+              .filter((n) => Number.isFinite(n));
+            const lastNum = numericCols[numericCols.length - 1];
+            if (lastNum !== undefined) totalPerc = lastNum;
+          }
+          isRovanMonthlyTable = false;
           continue;
         }
-
-        if (isRovanMonthlyTable && cells.length >= 4) {
-          const label = (cells[0] ?? '').trim().toUpperCase();
-          const d = Number.parseFloat(cells[1] ?? '');
-          const p = Number.parseFloat(cells[3] ?? '');
-
-          if (label === 'TOT' && Number.isFinite(d) && Number.isFinite(p)) {
-            totalDelivered = Math.round(d);
-            totalPresent = Math.round(p);
-            continue;
-          }
-          if (label === 'PERC') {
-            // ROVAN attendance.php columns: MONTH | D (100) | A (Absent %) | P (Present %)
-            const pCell = Number.parseFloat((cells[3] ?? '').replace('%', ''));
-            if (Number.isFinite(pCell)) {
-              totalPerc = pCell;
-            } else {
-              const numericCols = cells
-                .slice(1)
-                .map((c) => Number.parseFloat(c.replace('%', '')))
-                .filter((n) => Number.isFinite(n));
-              const lastNum = numericCols[numericCols.length - 1];
-              if (lastNum !== undefined) totalPerc = lastNum;
-            }
-            continue;
-          }
-          if (Number.isFinite(d) && Number.isFinite(p) && d > 0) {
+        if (
+          /^[A-Z]{3,9}$/.test(label) &&
+          Number.isFinite(d) &&
+          Number.isFinite(p) &&
+          d > 0
+        ) {
+          subjects.push({
+            subjectCode: label,
+            subjectName: 'Monthly Attendance',
+            facultyName: '',
+            attendedClasses: Math.round(p),
+            totalClasses: Math.round(d),
+            percentage: Math.round((p / d) * 10000) / 100,
+          });
+        }
+      } else if (isSubjectTable && cells.length >= 3) {
+        const numbers = cells
+          .map((c) => Number.parseFloat(c.replace('%', '')))
+          .filter((n) => Number.isFinite(n));
+        if (numbers.length >= 2) {
+          const attended = Math.max(0, Math.round(numbers[0] ?? 0));
+          const total = Math.max(attended, Math.round(numbers[1] ?? 0));
+          if (total > 0) {
             subjects.push({
-              subjectCode: label,
-              subjectName: 'Monthly Attendance',
+              subjectCode: cells[0] ?? 'SUB',
+              subjectName: cells[1] ?? cells[0] ?? 'Subject',
               facultyName: '',
-              attendedClasses: Math.round(p),
-              totalClasses: Math.round(d),
-              percentage: Math.round((p / d) * 10000) / 100,
+              attendedClasses: attended,
+              totalClasses: total,
+              percentage: Math.round((attended / total) * 10000) / 100,
             });
           }
-        } else if (isSubjectTable && cells.length >= 3) {
-          const numbers = cells
-            .map((c) => Number.parseFloat(c.replace('%', '')))
-            .filter((n) => Number.isFinite(n));
-          if (numbers.length >= 2) {
-            const attended = Math.max(0, Math.round(numbers[0] ?? 0));
-            const total = Math.max(attended, Math.round(numbers[1] ?? 0));
-            if (total > 0) {
-              subjects.push({
-                subjectCode: cells[0] ?? 'SUB',
-                subjectName: cells[1] ?? cells[0] ?? 'Subject',
-                facultyName: '',
-                attendedClasses: attended,
-                totalClasses: total,
-                percentage: Math.round((attended / total) * 10000) / 100,
-              });
-            }
-          }
         }
       }
+    }
 
-      if (subjects.length > 0 || (totalDelivered !== null && totalPresent !== null)) {
-        const overallAttended =
-          totalPresent ?? subjects.reduce((sum, s) => sum + s.attendedClasses, 0);
-        const overallTotal =
-          totalDelivered ?? subjects.reduce((sum, s) => sum + s.totalClasses, 0);
-        const overallPercentage =
-          totalPerc ??
-          (overallTotal > 0 ? Math.round((overallAttended / overallTotal) * 10000) / 100 : 0);
+    if (subjects.length > 0 || (totalDelivered !== null && totalPresent !== null)) {
+      const overallAttended =
+        totalPresent ?? subjects.reduce((sum, s) => sum + s.attendedClasses, 0);
+      const overallTotal =
+        totalDelivered ?? subjects.reduce((sum, s) => sum + s.totalClasses, 0);
+      const overallPercentage =
+        totalPerc ??
+        (overallTotal > 0 ? Math.round((overallAttended / overallTotal) * 10000) / 100 : 0);
 
-        return {
-          userId,
-          registerNumber,
-          semester,
-          overallAttended,
-          overallTotal,
-          overallPercentage,
-          odHoursCredited: 0,
-          lastSyncedAt: new Date().toISOString(),
-          subjects,
-        };
-      }
+      return {
+        userId,
+        registerNumber,
+        semester,
+        overallAttended,
+        overallTotal,
+        overallPercentage,
+        odHoursCredited: 0,
+        lastSyncedAt: new Date().toISOString(),
+        subjects,
+      };
     }
   }
 
@@ -585,7 +581,8 @@ function extractBalancedDivInnerHtml(html: string, startTagIndex: number): { inn
 export function parseNoticesFromPortalHtml(htmlPages: string[]): Circular[] {
   const circulars: Circular[] = [];
   for (const html of htmlPages) {
-    if (!html.includes('NOTICE BOARD') && !html.includes('notice_board')) continue;
+    const lowerHtml = html.toLowerCase();
+    if (!lowerHtml.includes('notice board') && !lowerHtml.includes('notice_board')) continue;
 
     const widthIdx = html.search(/<div\b[^>]*id\s*=\s*["']width["'][^>]*>/i);
     const scope =

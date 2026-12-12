@@ -137,11 +137,12 @@ export function createBridgeRouter(
       }
       const result = await adapter.syncFromPortal(req.user!, req.body);
       if (userRepo && req.body.profile) {
+        const p = req.body.profile;
         await userRepo.updateProfileMeta(req.user!.id, {
-          name: req.body.profile.fullName,
-          department: req.body.profile.department,
-          registerNumber: req.body.profile.registerNumber,
-          email: req.body.profile.officialEmail,
+          ...(p.fullName ? { name: p.fullName } : {}),
+          ...(p.department ? { department: p.department } : {}),
+          ...(p.registerNumber ? { registerNumber: p.registerNumber } : {}),
+          ...(p.officialEmail ? { email: p.officialEmail } : {}),
         });
       }
       res.json({
