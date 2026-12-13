@@ -13,8 +13,6 @@ export function createRepositories(mode: 'memory' | 'prisma' = env.dataStore): R
     return createPrismaRepositories(prisma);
   }
   const persistFilePath =
-    env.nodeEnv === 'test'
-      ? undefined
-      : path.resolve(__dirname, '../../data/portal-repos.json');
+    env.nodeEnv === 'test' ? undefined : path.join(env.dataDir, 'portal-repos.json');
   return createMemoryRepositories({ persistFilePath });
 }

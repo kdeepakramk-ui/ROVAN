@@ -6,29 +6,41 @@ import { ICollegeDataAdapter, LivePortalBridgeAdapter } from './adapters/College
 import { RovanPortalClient } from './adapters/RovanPortalClient';
 import { env } from './config/env';
 import { errorHandler } from './middleware/error.middleware';
+import { LoginRateLimitOptions } from './middleware/rateLimit.middleware';
 import { createRepositories, RepositoryContainer } from './repositories';
 import { createV1Router } from './routes/v1';
+import { PortalSyncService } from './services/portalSync.service';
 
 export interface AppDependencies {
   repos?: RepositoryContainer;
   collegeAdapter?: ICollegeDataAdapter;
   portalAuthMode?: 'live' | 'local';
   portalClient?: RovanPortalClient;
+  portalSyncService?: PortalSyncService;
+  loginRateLimit?: LoginRateLimitOptions;
 }
 
 export function createApp(deps: AppDependencies = {}): Express {
   const app = express();
   const repos = deps.repos ?? createRepositories();
   const bridgePersistPath =
-    env.nodeEnv === 'test'
-      ? undefined
-      : path.resolve(__dirname, '../data/portal-bridge.json');
+    env.nodeEnv === 'test' ? undefined : path.join(env.dataDir, 'portal-bridge.json');
+  const syncPrefPersistPath =
+    env.nodeEnv === 'test' ? undefined : path.join(env.dataDir, 'portal-sync-settings.json');
   const collegeAdapter =
     deps.collegeAdapter ??
     new LivePortalBridgeAdapter(
       async (userId) => repos.users.findById(userId),
       bridgePersistPath
     );
+  const portalClient = deps.portalClient ?? new RovanPortalClient(env.portalUrl);
+  const portalSyncService =
+    deps.portalSyncService ??
+    new PortalSyncService(repos.users, collegeAdapter, portalClient, syncPrefPersistPath);
+
+  if (env.nodeEnv !== 'test') {
+    portalSyncService.startDailyScheduler();
+  }
 
   app.use(helmet());
   app.use(
@@ -49,7 +61,9 @@ export function createApp(deps: AppDependencies = {}): Express {
     '/api/v1',
     createV1Router(repos, collegeAdapter, {
       portalAuthMode: deps.portalAuthMode,
-      portalClient: deps.portalClient,
+      portalClient,
+      portalSyncService,
+      loginRateLimit: deps.loginRateLimit,
     })
   );
 

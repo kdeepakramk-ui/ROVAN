@@ -1,18 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { StudentProfile } from '@jit-campus/shared';
 import { WidgetApiClient } from '../api';
+import { formatPortalValue, groupProfileFields } from '../portalOrdering';
 
 interface ProfileTabProps {
   api: WidgetApiClient;
   initialProfile?: StudentProfile | null;
   onRequireRelogin?: () => void;
-}
-
-function formatOrNull(value: string | number | null | undefined): string {
-  if (value === null || value === undefined || value === '') {
-    return 'null';
-  }
-  return String(value);
 }
 
 export const ProfileTab: React.FC<ProfileTabProps> = ({
@@ -39,6 +33,8 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
       .finally(() => setLoading(false));
   }, [api, initialProfile]);
 
+  const groups = useMemo(() => (profile ? groupProfileFields(profile) : []), [profile]);
+
   if (loading && !profile) {
     return <div className="jit-muted">Fetching profile from jitsriperumbudur.org...</div>;
   }
@@ -54,28 +50,6 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
       </div>
     );
   }
-
-  const rows: Array<{ label: string; value: string }> = [
-    { label: 'Full Name', value: formatOrNull(profile.fullName) },
-    { label: 'Roll No', value: formatOrNull(profile.rollNumber) },
-    { label: 'Register No', value: formatOrNull(profile.registerNumber) },
-    { label: 'Department', value: formatOrNull(profile.department) },
-    {
-      label: 'Semester',
-      value: profile.semester !== null ? `Semester ${profile.semester}` : 'null',
-    },
-    { label: 'Section', value: formatOrNull(profile.section) },
-    { label: 'Batch', value: formatOrNull(profile.batch) },
-    { label: 'Regulation', value: formatOrNull(profile.regulation) },
-    { label: 'Mentor', value: formatOrNull(profile.mentorName) },
-    {
-      label: 'Hostel / Day Scholar',
-      value: formatOrNull(profile.hostelOrDayScholar),
-    },
-    { label: 'Bus Route', value: formatOrNull(profile.busRoute) },
-    { label: 'Email', value: formatOrNull(profile.officialEmail) },
-    { label: 'Phone', value: formatOrNull(profile.phone) },
-  ];
 
   const rawEntries = profile.rawFields ? Object.entries(profile.rawFields) : [];
   const isUnfetchedSession =
@@ -102,6 +76,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
           )}
         </div>
       )}
+
       <div
         className="jit-card"
         style={{
@@ -114,10 +89,11 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
           JEPPIAAR INSTITUTE OF TECHNOLOGY • LIVE PORTAL PROFILE
         </div>
         <div style={{ fontSize: 18, fontWeight: 700, marginTop: 4 }}>
-          {formatOrNull(profile.fullName)}
+          {formatPortalValue(profile.fullName)}
         </div>
         <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 2 }}>
-          Roll No: {profile.rollNumber} • Dept: {formatOrNull(profile.department)}
+          Roll No: {profile.rollNumber} • Dept: {formatPortalValue(profile.department)} • Sem{' '}
+          {formatPortalValue(profile.semester)}
         </div>
         {profile.sourceUrl && (
           <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 4 }}>
@@ -126,43 +102,15 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         )}
       </div>
 
-      <div className="jit-card">
-        <h3>Portal Profile Fields</h3>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
-          {rows.map((r) => (
-            <div
-              key={r.label}
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                borderBottom: '1px solid #f1f5f9',
-                paddingBottom: 5,
-                gap: 8,
-              }}
-            >
-              <span className="jit-muted">{r.label}</span>
-              <span
-                style={{
-                  fontWeight: 600,
-                  textAlign: 'right',
-                  color: r.value === 'null' ? '#94a3b8' : '#0f172a',
-                  fontFamily: r.value === 'null' ? 'monospace' : 'inherit',
-                }}
-              >
-                {r.value}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {rawEntries.length > 0 && (
-        <div className="jit-card">
-          <h3>Additional Extracted Portal Data</h3>
+      {groups.map((group) => (
+        <div key={group.id} className="jit-card">
+          <h3>
+            {group.title} ({group.rows.length})
+          </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
-            {rawEntries.map(([k, v]) => (
+            {group.rows.map((r) => (
               <div
-                key={k}
+                key={r.label}
                 style={{
                   display: 'flex',
                   justifyContent: 'space-between',
@@ -171,13 +119,22 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                   gap: 8,
                 }}
               >
-                <span className="jit-muted">{k}</span>
-                <span style={{ fontWeight: 600, textAlign: 'right' }}>{v}</span>
+                <span className="jit-muted">{r.label}</span>
+                <span
+                  style={{
+                    fontWeight: 600,
+                    textAlign: 'right',
+                    color: r.value === 'null' ? '#94a3b8' : '#0f172a',
+                    fontFamily: r.value === 'null' ? 'monospace' : 'inherit',
+                  }}
+                >
+                  {r.value}
+                </span>
               </div>
             ))}
           </div>
         </div>
-      )}
+      ))}
     </div>
   );
 };

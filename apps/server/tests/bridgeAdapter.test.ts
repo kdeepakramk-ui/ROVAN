@@ -44,10 +44,11 @@ function createTestRepos() {
   });
 }
 
-describe('CollegeDataAdapter & Live Portal Sync Bridge', () => {
-  it('LivePortalBridgeAdapter returns null for un-synced fields and persists real synced portal data', async () => {
+describe('CollegeDataAdapter & Security Hardening', () => {
+  it('blocks client-forged /bridge/sync and /checkins, and hydrates real synced portal data via adapter', async () => {
     const repos = createTestRepos();
-    const app = createApp({ repos });
+    const adapter = new LivePortalBridgeAdapter(async (uid) => repos.users.findById(uid));
+    const app = createApp({ repos, collegeAdapter: adapter });
 
     const loginRes = await request(app).post('/api/v1/auth/login').send({
       rollNumber: '22IT014',
@@ -64,7 +65,8 @@ describe('CollegeDataAdapter & Live Portal Sync Bridge', () => {
     expect(initialProfile.body.data.phone).toBeNull();
     expect(initialProfile.body.data.officialEmail).toBeNull();
 
-    const syncRes = await request(app)
+    // Direct client-supplied /bridge/sync payload forgery is blocked
+    const forgedSyncRes = await request(app)
       .post('/api/v1/bridge/sync')
       .set('Authorization', `Bearer ${token}`)
       .send({
@@ -78,21 +80,45 @@ describe('CollegeDataAdapter & Live Portal Sync Bridge', () => {
           overallPercentage: 90,
           odHoursCredited: 2,
           lastSyncedAt: new Date().toISOString(),
-          subjects: [
-            {
-              subjectCode: 'CCS356',
-              subjectName: 'Object Oriented Software Engineering',
-              facultyName: 'Dr. Faculty',
-              attendedClasses: 36,
-              totalClasses: 40,
-              percentage: 90,
-            },
-          ],
+          subjects: [],
         },
       });
+    expect(forgedSyncRes.status).toBe(403);
+    expect(forgedSyncRes.body.error.code).toBe('CLIENT_SYNC_DISABLED');
 
-    expect(syncRes.status).toBe(200);
-    expect(syncRes.body.data.syncedModules).toContain('attendance');
+    // Manual attendance check-in/checkout is disabled
+    const manualCheckinRes = await request(app)
+      .post('/api/v1/checkins')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ latitude: 12.8732, longitude: 79.9462 });
+    expect(manualCheckinRes.status).toBe(403);
+    expect(manualCheckinRes.body.error.code).toBe('MANUAL_CHECKIN_DISABLED');
+
+    // Server-side adapter sync hydrates real data cleanly
+    const user = (await repos.users.findById('usr-it-1'))!;
+    await adapter.syncFromPortal(user, {
+      sourceUrl: 'https://jitsriperumbudur.org/studentlogin/attendance.php',
+      attendance: {
+        userId: 'usr-it-1',
+        registerNumber: '210622205014',
+        semester: 6,
+        overallAttended: 36,
+        overallTotal: 40,
+        overallPercentage: 90,
+        odHoursCredited: 2,
+        lastSyncedAt: new Date().toISOString(),
+        subjects: [
+          {
+            subjectCode: 'CCS356',
+            subjectName: 'Object Oriented Software Engineering',
+            facultyName: 'Dr. Faculty',
+            attendedClasses: 36,
+            totalClasses: 40,
+            percentage: 90,
+          },
+        ],
+      },
+    });
 
     const syncedAtt = await request(app)
       .get('/api/v1/bridge/attendance')
@@ -188,7 +214,7 @@ describe('CollegeDataAdapter & Live Portal Sync Bridge', () => {
     expect(() => StudentProfileSchema.parse(profile)).not.toThrow();
   });
 
-  it('prevents STUDENT from querying another student bridge data via ?userId=', async () => {
+  it('prevents STUDENT and cross-department FACULTY from querying another student bridge data', async () => {
     const repos = createTestRepos();
     const app = createApp({ repos });
 
@@ -209,10 +235,17 @@ describe('CollegeDataAdapter & Live Portal Sync Bridge', () => {
     });
     const facultyToken = facultyLogin.body.data.token as string;
 
-    const allowedRes = await request(app)
+    // Cross-department (IT faculty -> CSE student) is blocked
+    const crossDeptRes = await request(app)
       .get('/api/v1/bridge/profile?userId=usr-cse-1')
       .set('Authorization', `Bearer ${facultyToken}`);
-    expect(allowedRes.status).toBe(200);
-    expect(allowedRes.body.data.rollNumber).toBe('22CS088');
+    expect(crossDeptRes.status).toBe(403);
+
+    // Same-department (IT faculty -> IT student) is permitted
+    const sameDeptRes = await request(app)
+      .get('/api/v1/bridge/profile?userId=usr-it-1')
+      .set('Authorization', `Bearer ${facultyToken}`);
+    expect(sameDeptRes.status).toBe(200);
+    expect(sameDeptRes.body.data.rollNumber).toBe('22IT014');
   });
 });

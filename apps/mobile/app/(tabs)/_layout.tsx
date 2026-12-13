@@ -32,9 +32,9 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="academics"
         options={{
-          title: 'Academics',
+          title: 'Marks',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="school-outline" size={size} color={color} />
+            <Ionicons name="ribbon-outline" size={size} color={color} />
           ),
         }}
       />

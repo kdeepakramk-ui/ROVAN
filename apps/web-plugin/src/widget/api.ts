@@ -8,10 +8,8 @@ import {
   CreateTicketInput,
   ExamApplication,
   ExamPerformance,
-  GeoCheckInRecord,
   HelpDeskTicket,
   LeaveRequest,
-  PortalSyncPayload,
   ReviewLeaveRequestInput,
   StudentProfile,
   TicketComment,
@@ -30,6 +28,18 @@ export interface PortalAllValuesResponse {
   sea: ExamPerformance;
   examApplications: ExamApplication[];
   circulars: Circular[];
+}
+
+export interface PortalSyncSettings {
+  autoSyncEnabled: boolean;
+  syncHour: number;
+  syncMinute: number;
+  lastAutoSyncAt: string | null;
+  lastManualSyncAt: string | null;
+  lastSyncStatus: 'OK' | 'SESSION_EXPIRED' | 'ERROR' | null;
+  lastSyncMessage: string | null;
+  hasActiveSession: boolean;
+  nextScheduledSyncAt: string | null;
 }
 
 const DEFAULT_API_BASE = 'http://localhost:4000/api/v1';
@@ -112,6 +122,34 @@ export class WidgetApiClient {
     return this.request<PortalAllValuesResponse>('/bridge/all-values');
   }
 
+  getSyncSettings(): Promise<PortalSyncSettings> {
+    return this.request<PortalSyncSettings>('/bridge/sync-settings');
+  }
+
+  updateSyncSettings(patch: {
+    autoSyncEnabled?: boolean;
+    syncHour?: number;
+    syncMinute?: number;
+  }): Promise<PortalSyncSettings> {
+    return this.request<PortalSyncSettings>('/bridge/sync-settings', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  }
+
+  refreshPortalNow(
+    password?: string
+  ): Promise<{ syncedModules: string[]; syncedAt: string; settings: PortalSyncSettings }> {
+    return this.request<{
+      syncedModules: string[];
+      syncedAt: string;
+      settings: PortalSyncSettings;
+    }>('/bridge/refresh', {
+      method: 'POST',
+      body: JSON.stringify(password ? { password } : {}),
+    });
+  }
+
   getMe() {
     return this.request<AuthResponse['user']>('/auth/me');
   }
@@ -160,21 +198,5 @@ export class WidgetApiClient {
 
   getAttendance(): Promise<AttendanceRecord> {
     return this.request<AttendanceRecord>('/bridge/attendance');
-  }
-
-  syncPortalData(
-    payload: PortalSyncPayload
-  ): Promise<{ syncedModules: string[]; syncedAt: string }> {
-    return this.request<{ syncedModules: string[]; syncedAt: string }>('/bridge/sync', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  }
-
-  checkInCampus(latitude: number, longitude: number, note?: string): Promise<GeoCheckInRecord> {
-    return this.request<GeoCheckInRecord>('/checkins', {
-      method: 'POST',
-      body: JSON.stringify({ latitude, longitude, note }),
-    });
   }
 }

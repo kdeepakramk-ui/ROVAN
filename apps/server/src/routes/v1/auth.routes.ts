@@ -1,6 +1,10 @@
 import { Router } from 'express';
 import { LoginRequestSchema } from '@jit-campus/shared';
 import { authenticateJWT } from '../../middleware/auth.middleware';
+import {
+  createLoginRateLimiter,
+  LoginRateLimitOptions,
+} from '../../middleware/rateLimit.middleware';
 import { validateBody } from '../../middleware/validate.middleware';
 import { IUserRepository } from '../../repositories';
 import { AuthService } from '../../services/auth.service';
@@ -8,11 +12,17 @@ import { AppError } from '../../utils/errors';
 
 export function createAuthRouter(
   authService: AuthService,
-  userRepo?: IUserRepository
+  userRepo?: IUserRepository,
+  rateLimitOptions?: LoginRateLimitOptions
 ): Router {
   const router = Router();
+  const loginLimiter = createLoginRateLimiter(rateLimitOptions);
 
-  router.post('/login', validateBody(LoginRequestSchema), async (req, res, next) => {
+  router.post(
+    '/login',
+    loginLimiter,
+    validateBody(LoginRequestSchema),
+    async (req, res, next) => {
     try {
       const result = await authService.login(req.body);
       res.json({

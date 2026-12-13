@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import { ICollegeDataAdapter } from '../../adapters/CollegeDataAdapter';
 import { RovanPortalClient } from '../../adapters/RovanPortalClient';
+import { LoginRateLimitOptions } from '../../middleware/rateLimit.middleware';
 import { RepositoryContainer } from '../../repositories';
 import { AuthService } from '../../services/auth.service';
 import { CheckInService } from '../../services/checkin.service';
 import { CircularService } from '../../services/circular.service';
 import { HelpDeskService } from '../../services/helpdesk.service';
 import { LeaveService } from '../../services/leave.service';
+import { PortalSyncService } from '../../services/portalSync.service';
 import { createAuthRouter } from './auth.routes';
 import { createBridgeRouter } from './bridge.routes';
 import { createCheckInRouter } from './checkin.routes';
@@ -17,6 +19,8 @@ import { createLeaveRouter } from './leave.routes';
 export interface V1RouterOptions {
   portalAuthMode?: 'live' | 'local';
   portalClient?: RovanPortalClient;
+  portalSyncService?: PortalSyncService;
+  loginRateLimit?: LoginRateLimitOptions;
 }
 
 export function createV1Router(
@@ -44,15 +48,20 @@ export function createV1Router(
         portalAuthMode: options.portalAuthMode,
         portalClient: options.portalClient,
         collegeAdapter,
+        portalSyncService: options.portalSyncService,
       }),
-      repos.users
+      repos.users,
+      options.loginRateLimit
     )
   );
   router.use('/leaves', createLeaveRouter(new LeaveService(repos.leaves)));
   router.use('/checkins', createCheckInRouter(new CheckInService(repos.checkIns)));
   router.use('/helpdesk', createHelpDeskRouter(new HelpDeskService(repos.helpDesk)));
-  router.use('/circulars', createCircularsRouter(new CircularService(repos.circulars), collegeAdapter));
-  router.use('/bridge', createBridgeRouter(collegeAdapter, repos.users));
+  router.use(
+    '/circulars',
+    createCircularsRouter(new CircularService(repos.circulars), collegeAdapter)
+  );
+  router.use('/bridge', createBridgeRouter(collegeAdapter, repos.users, options.portalSyncService));
 
   return router;
 }

@@ -9,10 +9,17 @@ import {
 export interface RovanLoginResult {
   payload: PortalSyncPayload;
   finalUrl: string;
+  cookies: Array<[string, string]>;
 }
 
 class CookieJar {
   private readonly cookies = new Map<string, string>();
+
+  constructor(initialCookies: Array<[string, string]> = []) {
+    for (const [k, v] of initialCookies) {
+      if (k) this.cookies.set(k, v);
+    }
+  }
 
   absorb(headers: Headers): void {
     const getSetCookie = (headers as unknown as { getSetCookie?: () => string[] }).getSetCookie;
@@ -38,6 +45,10 @@ class CookieJar {
       .map(([k, v]) => `${k}=${v}`)
       .join('; ');
   }
+
+  toEntries(): Array<[string, string]> {
+    return Array.from(this.cookies.entries());
+  }
 }
 
 const ROVAN_PORTAL_PATHS = [
@@ -53,10 +64,26 @@ const ROVAN_PORTAL_PATHS = [
 ] as const;
 
 export class RovanPortalClient {
+  private readonly expectedHost: string;
+
   constructor(
     private readonly portalUrl: string,
     private readonly fetchImpl: typeof fetch = fetch
-  ) {}
+  ) {
+    this.expectedHost = new URL(portalUrl).hostname.toLowerCase();
+  }
+
+  private assertSamePortalHost(candidateUrl: string): void {
+    const targetHost = new URL(candidateUrl).hostname.toLowerCase();
+    const rootDomain = this.expectedHost.replace(/^www\./, '');
+    if (targetHost !== this.expectedHost && !targetHost.endsWith(`.${rootDomain}`)) {
+      throw new AppError(
+        502,
+        'PORTAL_UNTRUSTED_REDIRECT',
+        `Blocked redirect to unexpected external host: ${targetHost}`
+      );
+    }
+  }
 
   private async fetchWithCookies(
     url: string,
@@ -68,6 +95,7 @@ export class RovanPortalClient {
     let currentInit: RequestInit = { ...init, redirect: 'manual' };
 
     for (let hop = 0; hop <= maxRedirects; hop++) {
+      this.assertSamePortalHost(currentUrl);
       const headers = new Headers(currentInit.headers);
       const cookieHeader = jar.toHeader();
       if (cookieHeader) {
@@ -111,6 +139,78 @@ export class RovanPortalClient {
     throw new AppError(502, 'PORTAL_REDIRECT_LOOP', 'College portal exceeded redirect limit');
   }
 
+  private async fetchPortalPagesWithJar(
+    jar: CookieJar,
+    rollNumber: string,
+    userId: string,
+    initialPages: string[] = [],
+    initialFinalUrl: string = this.portalUrl
+  ): Promise<RovanLoginResult> {
+    const portalBaseUrl = new URL('./', this.portalUrl).toString();
+    const collectedPages: string[] = [...initialPages];
+    let profileSourceUrl = initialFinalUrl;
+
+    for (const relPath of ROVAN_PORTAL_PATHS) {
+      const targetUrl = new URL(relPath, portalBaseUrl).toString();
+      try {
+        const subPage = await this.fetchWithCookies(targetUrl, jar);
+        const redirectedToLogin =
+          subPage.finalUrl.includes('login.php') ||
+          subPage.html.includes('name="frmLogin"') ||
+          subPage.html.includes('id="pass_word"');
+
+        if (relPath === 'personal.php' && (redirectedToLogin || subPage.status >= 400)) {
+          throw new AppError(
+            401,
+            'PORTAL_SESSION_FAILED',
+            'JIT ROVAN portal session expired or inactive. Re-authenticate in Settings to sync.'
+          );
+        }
+
+        if (!redirectedToLogin && subPage.status < 400) {
+          collectedPages.push(subPage.html);
+          if (relPath === 'personal.php') {
+            profileSourceUrl = subPage.finalUrl;
+          }
+        }
+      } catch (err) {
+        if (err instanceof AppError) {
+          throw err;
+        }
+        // Ignore optional non-profile sub-page network errors
+      }
+    }
+
+    const payload = buildSyncPayloadFromPortalPages(
+      collectedPages,
+      rollNumber.trim().toUpperCase(),
+      userId,
+      profileSourceUrl
+    );
+
+    return {
+      payload,
+      finalUrl: profileSourceUrl,
+      cookies: jar.toEntries(),
+    };
+  }
+
+  async refreshWithCookies(
+    rollNumber: string,
+    userId: string,
+    cookies: Array<[string, string]>
+  ): Promise<RovanLoginResult> {
+    if (cookies.length === 0) {
+      throw new AppError(
+        401,
+        'PORTAL_SESSION_FAILED',
+        'No active JIT ROVAN session cookie. Enter your portal password in Settings to sync.'
+      );
+    }
+    const jar = new CookieJar(cookies);
+    return this.fetchPortalPagesWithJar(jar, rollNumber, userId);
+  }
+
   async authenticateAndFetchProfile(
     rollNumber: string,
     password: string,
@@ -122,6 +222,7 @@ export class RovanPortalClient {
     try {
       loginPage = await this.fetchWithCookies(this.portalUrl, jar);
     } catch (err) {
+      if (err instanceof AppError) throw err;
       throw new AppError(
         502,
         'PORTAL_UNREACHABLE',
@@ -136,7 +237,7 @@ export class RovanPortalClient {
       throw new AppError(
         403,
         'PORTAL_CHALLENGE_REQUIRED',
-        'College portal requested browser verification. Log in directly in Chrome and click Sync.'
+        'College portal requested browser verification. Please try again shortly.'
       );
     }
 
@@ -145,7 +246,7 @@ export class RovanPortalClient {
       throw new AppError(
         403,
         'PORTAL_CAPTCHA_REQUIRED',
-        'College portal has CAPTCHA enabled. Log in directly at jitsriperumbudur.org/studentlogin/ and click Sync.'
+        'College portal has CAPTCHA enabled. Sign in on jitsriperumbudur.org first and retry.'
       );
     }
 
@@ -194,53 +295,12 @@ export class RovanPortalClient {
       );
     }
 
-    // Resolve portal base directory (e.g. https://jitsriperumbudur.org/studentlogin/)
-    const portalBaseUrl = new URL('./', this.portalUrl).toString();
-    const collectedPages: string[] = [postResult.html];
-    let profileSourceUrl = postResult.finalUrl;
-
-    // Fetch personal.php first, then attendance, CIA, SEA, notice board, and exam application
-    for (const relPath of ROVAN_PORTAL_PATHS) {
-      const targetUrl = new URL(relPath, portalBaseUrl).toString();
-      try {
-        const subPage = await this.fetchWithCookies(targetUrl, jar);
-        const redirectedToLogin =
-          subPage.finalUrl.includes('login.php') ||
-          subPage.html.includes('name="frmLogin"') ||
-          subPage.html.includes('id="pass_word"');
-
-        if (relPath === 'personal.php' && (redirectedToLogin || subPage.status >= 400)) {
-          throw new AppError(
-            401,
-            'PORTAL_SESSION_FAILED',
-            'Login to jitsriperumbudur.org did not establish an active portal session.'
-          );
-        }
-
-        if (!redirectedToLogin && subPage.status < 400) {
-          collectedPages.push(subPage.html);
-          if (relPath === 'personal.php') {
-            profileSourceUrl = subPage.finalUrl;
-          }
-        }
-      } catch (err) {
-        if (err instanceof AppError) {
-          throw err;
-        }
-        // Ignore optional non-profile sub-page network errors
-      }
-    }
-
-    const payload = buildSyncPayloadFromPortalPages(
-      collectedPages,
-      rollNumber.trim().toUpperCase(),
+    return this.fetchPortalPagesWithJar(
+      jar,
+      rollNumber,
       userId,
-      profileSourceUrl
+      [postResult.html],
+      postResult.finalUrl
     );
-
-    return {
-      payload,
-      finalUrl: profileSourceUrl,
-    };
   }
 }

@@ -7,11 +7,9 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import * as Location from 'expo-location';
 import {
   AttendanceRecord,
   calculateAttendanceMargin,
-  JIT_CAMPUS_COORDS,
   LeaveRequest,
   LeaveType,
 } from '@jit-campus/shared';
@@ -44,27 +42,6 @@ export default function AttendanceOdScreen() {
     void loadData();
   }, [loadData]);
 
-  const handleGeoCheckIn = async () => {
-    setError(null);
-    setStatusMsg(null);
-    try {
-      const perm = await Location.requestForegroundPermissionsAsync();
-      let latitude: number = JIT_CAMPUS_COORDS.latitude;
-      let longitude: number = JIT_CAMPUS_COORDS.longitude;
-
-      if (perm.status === 'granted') {
-        const pos = await Location.getCurrentPositionAsync({});
-        latitude = pos.coords.latitude;
-        longitude = pos.coords.longitude;
-      }
-
-      const record = await mobileApi.checkIn(latitude, longitude, 'Mobile App Check-In');
-      setStatusMsg(`Checked in (${record.distanceMeters}m from JIT Campus Center).`);
-    } catch (err) {
-      setError(extractErrorMessage(err));
-    }
-  };
-
   const handleApplyLeave = async () => {
     setError(null);
     setStatusMsg(null);
@@ -94,33 +71,33 @@ export default function AttendanceOdScreen() {
       {error && <Text style={styles.error}>{error}</Text>}
       {statusMsg && <Text style={styles.success}>{statusMsg}</Text>}
 
-      <View style={styles.card}>
-        <Text style={styles.title}>Geo-Fenced Attendance Check-In</Text>
-        <Text style={styles.muted}>
-          Campus Center: {JIT_CAMPUS_COORDS.latitude}° N, {JIT_CAMPUS_COORDS.longitude}° E (300m
-          radius)
-        </Text>
-        <TouchableOpacity style={styles.primaryBtn} onPress={handleGeoCheckIn}>
-          <Text style={styles.primaryBtnText}>Verify Location & Check In</Text>
-        </TouchableOpacity>
-      </View>
-
       {margin && attendance && (
         <View style={styles.card}>
           <Text style={styles.title}>Overall Attendance: {margin.currentPercentage}%</Text>
+          <Text style={styles.muted}>
+            Auto-synced daily at 09:00 AM from JIT ROVAN ({attendance.overallAttended}/
+            {attendance.overallTotal} hrs)
+          </Text>
           <Text style={styles.muted}>
             {margin.isSafe
               ? `Safe margin: can miss ${margin.canMissClasses} class(es) while staying >= 75%.`
               : `Attend ${margin.classesNeeded} consecutive class(es) to reach 75%.`}
           </Text>
-          {attendance.subjects.map((sub) => (
-            <View key={sub.subjectCode} style={styles.subjectRow}>
-              <Text style={styles.subjectText}>
-                {sub.subjectCode} ({sub.attendedClasses}/{sub.totalClasses})
-              </Text>
-              <Text style={styles.subjectPct}>{sub.percentage}%</Text>
-            </View>
-          ))}
+          {[...attendance.subjects]
+            .sort((a, b) =>
+              a.subjectCode.localeCompare(b.subjectCode, undefined, {
+                numeric: true,
+                sensitivity: 'base',
+              })
+            )
+            .map((sub) => (
+              <View key={sub.subjectCode} style={styles.subjectRow}>
+                <Text style={styles.subjectText}>
+                  {sub.subjectCode} ({sub.attendedClasses}/{sub.totalClasses})
+                </Text>
+                <Text style={styles.subjectPct}>{sub.percentage}%</Text>
+              </View>
+            ))}
         </View>
       )}
 
@@ -171,7 +148,7 @@ export default function AttendanceOdScreen() {
         </View>
       )}
 
-      <Text style={styles.sectionTitle}>Leave & OD Approval Tracker</Text>
+      <Text style={styles.sectionTitle}>Leave &amp; OD Approval Tracker</Text>
       {leaves.map((lv) => (
         <View key={lv.id} style={styles.card}>
           <View style={styles.subjectRow}>

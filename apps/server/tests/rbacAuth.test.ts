@@ -1,5 +1,6 @@
+import { isWithinCampusGeoFence } from '@jit-campus/shared';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { createMemoryRepositories } from '../src/repositories/memory/MemoryRepositories';
 
@@ -135,11 +136,11 @@ describe('Roll No JWT Authentication & RBAC Integration Routes', () => {
     expect(adminApprove.body.data.status).toBe('APPROVED');
   });
 
-  it('enforces JIT campus 300m geo-fence on attendance check-in', async () => {
+  it('disables manual attendance check-in/checkout on API while preserving shared geo-fence math', async () => {
     const app = createTestApp();
     const studentToken = await loginWithRollNo(app, '22IT014');
 
-    const insideRes = await request(app)
+    const res = await request(app)
       .post('/api/v1/checkins')
       .set('Authorization', `Bearer ${studentToken}`)
       .send({
@@ -148,20 +149,11 @@ describe('Roll No JWT Authentication & RBAC Integration Routes', () => {
         note: 'IT Dept Block',
       });
 
-    expect(insideRes.status).toBe(201);
-    expect(insideRes.body.data.withinGeoFence).toBe(true);
-    expect(insideRes.body.data.distanceMeters).toBe(0);
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('MANUAL_CHECKIN_DISABLED');
 
-    const outsideRes = await request(app)
-      .post('/api/v1/checkins')
-      .set('Authorization', `Bearer ${studentToken}`)
-      .send({
-        latitude: 12.8932,
-        longitude: 79.9462,
-      });
-
-    expect(outsideRes.status).toBe(403);
-    expect(outsideRes.body.error.code).toBe('OUTSIDE_GEO_FENCE');
+    expect(isWithinCampusGeoFence(12.8732, 79.9462).withinGeoFence).toBe(true);
+    expect(isWithinCampusGeoFence(12.8932, 79.9462).withinGeoFence).toBe(false);
   });
 
   it('enforces RBAC on Help Desk ticket status updates & Department Circulars', async () => {
@@ -222,5 +214,67 @@ describe('Roll No JWT Authentication & RBAC Integration Routes', () => {
     expect(
       listIt.body.data.every((c: { department: string }) => c.department === 'IT' || c.department === 'ALL')
     ).toBe(true);
+  });
+
+  it('throws on startup in production when JWT_SECRET is missing or dev default, and stores data outside repo', async () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevSecret = process.env.JWT_SECRET;
+    try {
+      vi.resetModules();
+      process.env.NODE_ENV = 'production';
+      delete process.env.JWT_SECRET;
+      await expect(import('../src/config/env')).rejects.toThrow(/JWT_SECRET/);
+
+      vi.resetModules();
+      process.env.JWT_SECRET = 'jit-campus-suite-dev-secret-change-in-prod';
+      await expect(import('../src/config/env')).rejects.toThrow(/JWT_SECRET/);
+
+      vi.resetModules();
+      process.env.JWT_SECRET = 'custom-strong-production-secret-value';
+      const loaded = await import('../src/config/env');
+      expect(loaded.env.dataDir).not.toContain('ROVAN APPLICATION');
+    } finally {
+      if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = prevNodeEnv;
+      if (prevSecret === undefined) delete process.env.JWT_SECRET;
+      else process.env.JWT_SECRET = prevSecret;
+      vi.resetModules();
+    }
+  });
+
+  it('enforces login rate limiting (429 TOO_MANY_REQUESTS) after max attempts', async () => {
+    const repos = createMemoryRepositories({
+      users: [
+        {
+          id: 'usr-rate-1',
+          rollNumber: '22IT099',
+          email: null,
+          name: 'Rate Limit User',
+          role: 'STUDENT',
+          department: 'IT',
+        },
+      ],
+    });
+    const app = createApp({
+      repos,
+      loginRateLimit: { windowMs: 60_000, maxAttempts: 2 },
+    });
+
+    const first = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ rollNumber: '22IT099', password: 'wrong-password' });
+    expect(first.status).toBe(401);
+
+    const second = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ rollNumber: '22IT099', password: 'wrong-password' });
+    expect(second.status).toBe(401);
+
+    const third = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ rollNumber: '22IT099', password: 'wrong-password' });
+    expect(third.status).toBe(429);
+    expect(third.body.error.code).toBe('TOO_MANY_REQUESTS');
+    expect(third.headers['retry-after']).toBeDefined();
   });
 });

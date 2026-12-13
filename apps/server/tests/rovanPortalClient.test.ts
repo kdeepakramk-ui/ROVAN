@@ -168,6 +168,8 @@ describe('RovanPortalClient (jitsriperumbudur.org/studentlogin/ ROVAN IMS integr
       password: 'realpass',
     });
     expect(okLogin.status).toBe(200);
+    // Live student portal always assigns STUDENT role regardless of roll prefix
+    expect(okLogin.body.data.user.role).toBe('STUDENT');
     expect(okLogin.body.data.user.name).toBe('Karthikeyan R');
     expect(okLogin.body.data.user.department).toBe('IT');
     expect(okLogin.body.data.profile.registerNumber).toBe('210622205042');
@@ -207,29 +209,22 @@ describe('RovanPortalClient (jitsriperumbudur.org/studentlogin/ ROVAN IMS integr
     expect(noticeRes.status).toBe(200);
     expect(noticeRes.body.data.some((c: { issuedBy: string }) => c.issuedBy === 'JIT COE OFFICE')).toBe(true);
 
-    // Subsequent null sync must never overwrite existing real profile fields
-    const nullSync = await request(app)
-      .post('/api/v1/bridge/sync')
+    // Daily 09:00 AM sync settings and manual Settings refresh work without storing passwords
+    const settingsRes = await request(app)
+      .get('/api/v1/bridge/sync-settings')
+      .set('Authorization', `Bearer ${token}`);
+    expect(settingsRes.status).toBe(200);
+    expect(settingsRes.body.data.autoSyncEnabled).toBe(true);
+    expect(settingsRes.body.data.syncHour).toBe(9);
+    expect(settingsRes.body.data.syncMinute).toBe(0);
+    expect(settingsRes.body.data.hasActiveSession).toBe(true);
+
+    const refreshRes = await request(app)
+      .post('/api/v1/bridge/refresh')
       .set('Authorization', `Bearer ${token}`)
-      .send({
-        sourceUrl: 'http://localhost:5173/',
-        profile: {
-          userId: 'usr-1',
-          registerNumber: null,
-          rollNumber: '22IT042',
-          fullName: null,
-          department: null,
-          batch: null,
-          regulation: null,
-          semester: null,
-          section: null,
-          mentorName: null,
-          hostelOrDayScholar: null,
-          officialEmail: null,
-          phone: null,
-        },
-      });
-    expect(nullSync.status).toBe(200);
+      .send({});
+    expect(refreshRes.status).toBe(200);
+    expect(refreshRes.body.data.syncedModules).toContain('attendance');
 
     const allValuesRes = await request(app)
       .get('/api/v1/bridge/all-values')
@@ -239,6 +234,41 @@ describe('RovanPortalClient (jitsriperumbudur.org/studentlogin/ ROVAN IMS integr
     expect(allValuesRes.body.data.attendance.overallPercentage).toBe(84.21);
     expect(allValuesRes.body.data.cia.subjects).toHaveLength(1);
     expect(allValuesRes.body.data.circulars).toHaveLength(1);
+  });
+
+  it('never escalates roles on live studentlogin even with ADMIN-prefixed username', async () => {
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('login.php') && (!init?.method || init.method === 'GET')) {
+        return new Response(MOCK_LOGIN_HTML, { status: 200 });
+      }
+      if (url === 'https://jitsriperumbudur.org/studentlogin/' && (!init?.method || init.method === 'GET')) {
+        return new Response(MOCK_LOGIN_HTML, {
+          status: 200,
+          headers: { 'set-cookie': 'PHPSESSID=sess-admin-test; path=/' },
+        });
+      }
+      if (url.includes('action=process') && init?.method === 'POST') {
+        return new Response(MOCK_SHELL_HTML, { status: 200 });
+      }
+      if (url.endsWith('personal.php')) {
+        return new Response(MOCK_PERSONAL_PHP_HTML, { status: 200 });
+      }
+      return new Response('<html></html>', { status: 200 });
+    };
+
+    const app = createApp({
+      repos: createMemoryRepositories(),
+      portalAuthMode: 'live',
+      portalClient: new RovanPortalClient('https://jitsriperumbudur.org/studentlogin/', fakeFetch),
+    });
+
+    const res = await request(app).post('/api/v1/auth/login').send({
+      rollNumber: 'ADMIN01',
+      password: 'anypassword',
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.data.user.role).toBe('STUDENT');
   });
 
   it('refuses with 403 PORTAL_CAPTCHA_REQUIRED when captcha_security is Y', async () => {

@@ -1,36 +1,37 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Award,
   Bell,
   Calculator,
   CalendarCheck,
-  GraduationCap,
   IdCard,
   LifeBuoy,
   ListChecks,
   LogOut,
-  RefreshCw,
+  Settings,
   Sparkles,
   X,
 } from 'lucide-react';
 import { StudentProfile, User } from '@jit-campus/shared';
 import { WidgetApiClient } from './api';
-import { AcademicsTab } from './components/AcademicsTab';
 import { AllValuesTab } from './components/AllValuesTab';
 import { AttendanceMarginTab } from './components/AttendanceMarginTab';
 import { CircularsTab } from './components/CircularsTab';
 import { HelpDeskTab } from './components/HelpDeskTab';
 import { LeaveOdTab } from './components/LeaveOdTab';
+import { MarksTab } from './components/MarksTab';
 import { ProfileTab } from './components/ProfileTab';
-import { collectPortalDataFromDom } from './portalCollector';
+import { SettingsTab } from './components/SettingsTab';
 
 type TabKey =
   | 'PROFILE'
+  | 'MARKS'
+  | 'MARGIN'
   | 'ALL_VALUES'
-  | 'ACADEMICS'
   | 'CIRCULARS'
   | 'LEAVE_OD'
   | 'HELPDESK'
-  | 'MARGIN';
+  | 'SETTINGS';
 
 export const App: React.FC = () => {
   const api = useMemo(() => new WidgetApiClient(), []);
@@ -69,30 +70,6 @@ export const App: React.FC = () => {
     }
   }, [api]);
 
-  const isPortalHost = () => {
-    const h = window.location.hostname.toLowerCase();
-    return h.endsWith('jitsriperumbudur.org') || h.endsWith('jeppiaarinstitute.org');
-  };
-
-  const syncActivePortal = async (loggedInUser: User) => {
-    if (!isPortalHost()) {
-      return;
-    }
-    const collected = collectPortalDataFromDom(loggedInUser);
-    if (collected.isLoginPage) {
-      return;
-    }
-    const res = await api.syncPortalData(collected.payload);
-    setSyncVersion((v) => v + 1);
-    const refreshedProfile = await api.getProfile();
-    setProfile(refreshedProfile);
-    if (collected.foundSubjects > 0) {
-      setSyncMessage(`Synced ${collected.foundSubjects} subject(s) from ${collected.host}.`);
-    } else if (res.syncedModules.length > 0) {
-      setSyncMessage(`Synced portal profile from ${collected.host}.`);
-    }
-  };
-
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoadingAuth(true);
@@ -107,12 +84,9 @@ export const App: React.FC = () => {
       setPassword('');
       if (auth.profile) {
         setSyncMessage(
-          `Connected to jitsriperumbudur.org — loaded profile (${auth.profile.fullName ?? auth.profile.rollNumber}).`
+          `Connected to jitsriperumbudur.org — loaded profile (${auth.profile.fullName ?? auth.profile.rollNumber}). Daily auto-sync scheduled at 09:00 AM.`
         );
       }
-      await syncActivePortal(auth.user).catch(() => {
-        // Portal DOM sync is optional on non-portal hosts
-      });
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Sign in failed');
     } finally {
@@ -120,29 +94,15 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleManualSync = async () => {
-    if (!user) return;
-    setSyncMessage(null);
-    setAuthError(null);
-    if (!isPortalHost()) {
-      setSyncMessage(
-        'On localhost preview, sign out & sign in to refresh directly from jitsriperumbudur.org.'
-      );
-      return;
-    }
+  const handleSettingsSynced = async () => {
+    setSyncVersion((v) => v + 1);
     try {
-      const collected = collectPortalDataFromDom(user);
-      if (collected.isLoginPage) {
-        setSyncMessage(
-          'Portal login form detected. Sign in on jitsriperumbudur.org first, then click Sync Portal.'
-        );
-        return;
-      }
-      await syncActivePortal(user);
+      const refreshedProfile = await api.getProfile();
+      setProfile(refreshedProfile);
       const updatedUser = await api.getMe();
       setUser(updatedUser);
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Portal sync failed');
+    } catch {
+      // Ignore refresh hydration warning
     }
   };
 
@@ -179,7 +139,7 @@ export const App: React.FC = () => {
               <div>
                 <h2 className="jit-header-title">JIT Campus+</h2>
                 <p className="jit-header-sub">
-                  Jeppiaar Institute of Technology • Redesigned Portal View
+                  Jeppiaar Institute of Technology • Redesigned Student Portal
                 </p>
               </div>
               <button
@@ -197,11 +157,11 @@ export const App: React.FC = () => {
                 {authError && <div className="jit-error">{authError}</div>}
 
                 <form className="jit-card jit-form" onSubmit={handleLogin}>
-                  <h3>JIT Portal Sign In</h3>
+                  <h3>JIT Student Portal Sign In</h3>
                   <div className="jit-muted">
                     Signs directly into <code>jitsriperumbudur.org/studentlogin/</code> using your
-                    college <strong>Roll No</strong> and <strong>Password</strong> to fetch your
-                    profile first.
+                    student <strong>Roll No</strong> and <strong>Password</strong>. Auto-syncs daily
+                    at 09:00 AM.
                   </div>
                   <input
                     type="text"
@@ -238,16 +198,6 @@ export const App: React.FC = () => {
                     </div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <button
-                      type="button"
-                      className="jit-btn jit-btn-secondary"
-                      style={{ padding: '4px 8px' }}
-                      onClick={handleManualSync}
-                      title="Collect live data from current JIT portal page"
-                    >
-                      <RefreshCw size={12} />
-                      <span>Sync</span>
-                    </button>
                     <span className="jit-role-pill">{user.role}</span>
                     <button
                       type="button"
@@ -278,19 +228,27 @@ export const App: React.FC = () => {
                   </button>
                   <button
                     type="button"
+                    className={`jit-tab ${activeTab === 'MARKS' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('MARKS')}
+                  >
+                    <Award size={15} />
+                    <span>Marks</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`jit-tab ${activeTab === 'MARGIN' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('MARGIN')}
+                  >
+                    <Calculator size={15} />
+                    <span>75% Calc</span>
+                  </button>
+                  <button
+                    type="button"
                     className={`jit-tab ${activeTab === 'ALL_VALUES' ? 'active' : ''}`}
                     onClick={() => setActiveTab('ALL_VALUES')}
                   >
                     <ListChecks size={15} />
                     <span>All Values</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`jit-tab ${activeTab === 'ACADEMICS' ? 'active' : ''}`}
-                    onClick={() => setActiveTab('ACADEMICS')}
-                  >
-                    <GraduationCap size={15} />
-                    <span>CIA/SEA</span>
                   </button>
                   <button
                     type="button"
@@ -318,11 +276,11 @@ export const App: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    className={`jit-tab ${activeTab === 'MARGIN' ? 'active' : ''}`}
-                    onClick={() => setActiveTab('MARGIN')}
+                    className={`jit-tab ${activeTab === 'SETTINGS' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('SETTINGS')}
                   >
-                    <Calculator size={15} />
-                    <span>75% Calc</span>
+                    <Settings size={15} />
+                    <span>Settings</span>
                   </button>
                 </nav>
 
@@ -335,17 +293,20 @@ export const App: React.FC = () => {
                       onRequireRelogin={handleLogout}
                     />
                   )}
+                  {activeTab === 'MARKS' && <MarksTab key={syncVersion} api={api} />}
+                  {activeTab === 'MARGIN' && (
+                    <AttendanceMarginTab key={syncVersion} api={api} />
+                  )}
                   {activeTab === 'ALL_VALUES' && (
                     <AllValuesTab key={syncVersion} api={api} onRequireRelogin={handleLogout} />
                   )}
-                  {activeTab === 'ACADEMICS' && <AcademicsTab key={syncVersion} api={api} />}
                   {activeTab === 'CIRCULARS' && (
                     <CircularsTab api={api} defaultDepartment={user.department ?? 'ALL'} />
                   )}
                   {activeTab === 'LEAVE_OD' && <LeaveOdTab api={api} user={user} />}
                   {activeTab === 'HELPDESK' && <HelpDeskTab api={api} />}
-                  {activeTab === 'MARGIN' && (
-                    <AttendanceMarginTab key={syncVersion} api={api} />
+                  {activeTab === 'SETTINGS' && (
+                    <SettingsTab api={api} onSynced={handleSettingsSynced} />
                   )}
                 </div>
               </>

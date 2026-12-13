@@ -44,7 +44,7 @@
 }
 
 .jit-drawer {
-  width: min(460px, 100vw);
+  width: min(560px, 100vw);
   height: 100vh;
   background: #f8fafc;
   color: #0f172a;
@@ -296,4 +296,85 @@
   padding: 8px 10px;
   border-radius: 8px;
   font-size: 12px;
+}
+
+.jit-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.jit-kpi-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px 8px;
+  text-align: center;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.jit-kpi-value {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.jit-kpi-label {
+  font-size: 10px;
+  color: #64748b;
+  margin-top: 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.jit-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.jit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.jit-table th {
+  text-align: left;
+  padding: 7px 10px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.jit-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid #f1f5f9;
+  color: #0f172a;
+  vertical-align: middle;
+}
+
+.jit-table tbody tr:hover {
+  background: #f8fafc;
+}
+
+.jit-table-compact th,
+.jit-table-compact td {
+  padding: 5px 8px;
+  font-size: 11px;
+}
+
+.jit-progress {
+  width: 100%;
+  height: 6px;
+  background: #e2e8f0;
+  border-radius: 9999px;
+  overflow: hidden;
+}
+
+.jit-progress-fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 0.2s ease;
 }
