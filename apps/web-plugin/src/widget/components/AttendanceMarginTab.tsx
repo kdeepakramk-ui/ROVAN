@@ -107,7 +107,7 @@ export const AttendanceMarginTab: React.FC<AttendanceMarginTabProps> = ({ api })
 
           <div className="jit-row">
             <div style={{ flex: 1 }}>
-              <label className="jit-muted">Attended Hours</label>
+              <label className="jit-muted">Attended Days</label>
               <input
                 type="number"
                 className="jit-input"
@@ -117,7 +117,7 @@ export const AttendanceMarginTab: React.FC<AttendanceMarginTabProps> = ({ api })
               />
             </div>
             <div style={{ flex: 1 }}>
-              <label className="jit-muted">Delivered Hours</label>
+              <label className="jit-muted">Total Days</label>
               <input
                 type="number"
                 className="jit-input"
@@ -149,13 +149,13 @@ export const AttendanceMarginTab: React.FC<AttendanceMarginTabProps> = ({ api })
               </div>
               <div style={{ marginTop: 3 }}>
                 {margin.isSafe
-                  ? `You can miss up to ${margin.canMissClasses} upcoming hour(s) and stay >= ${targetPct}%.`
-                  : `Attend ${margin.classesNeeded} consecutive hour(s) to recover to ${targetPct}%.`}
+                  ? `You can miss up to ${margin.canMissClasses} upcoming day(s) and stay >= ${targetPct}%.`
+                  : `Attend ${margin.classesNeeded} consecutive day(s) to recover to ${targetPct}%.`}
               </div>
             </div>
           ) : (
             <div className="jit-muted" style={{ marginTop: 12 }}>
-              No attendance hours synced yet. Auto-sync runs daily at 09:00 AM, or open{' '}
+              No attendance days synced yet. Auto-sync runs daily at 09:00 AM, or open{' '}
               <strong>Settings &amp; Sync</strong>.
             </div>
           )}
@@ -173,7 +173,7 @@ export const AttendanceMarginTab: React.FC<AttendanceMarginTabProps> = ({ api })
         >
           <AttendanceRing percentage={margin.currentPercentage} isSafe={margin.isSafe} />
           <div className="jit-muted" style={{ textAlign: 'center' }}>
-            Sem {record?.semester ?? 'null'} • {attendedInput}/{totalInput} hrs
+            Sem {record?.semester ?? 'null'} • {attendedInput}/{totalInput} days
           </div>
         </div>
       </div>
@@ -194,7 +194,7 @@ export const AttendanceMarginTab: React.FC<AttendanceMarginTabProps> = ({ api })
                       {sub.subjectCode} — {sub.subjectName}
                     </div>
                     <div className="jit-muted">
-                      {sub.attendedClasses}/{sub.totalClasses} hrs delivered
+                      {sub.attendedClasses}/{sub.totalClasses} days
                     </div>
                   </div>
                   <span

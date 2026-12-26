@@ -70,6 +70,7 @@ const MOCK_CIA_HTML = `
   <div class="jumbotron">EXAM - CIA</div>
   <select onchange="show_int_exam(this.value);">
     <option value="1">SEM III</option>
+    <option value="2">SEM II</option>
   </select>
   <div id="show_int_1_dtl">
     <table class="tbl_int">
@@ -80,6 +81,12 @@ const MOCK_CIA_HTML = `
     <table>
       <tr><td>Course Code</td><td>Course Name</td><td>Conducted Mark</td><td>Obtained Mark</td></tr>
       <tr><td>CCS356</td><td>Object Oriented Software Engineering</td><td>50</td><td>42</td></tr>
+    </table>
+  </div>
+  <div id="show_int_2_dtl">
+    <table class="tbl_int">
+      <tr><td>Course Code</td><td>Course Name</td><td>Internal Mark</td></tr>
+      <tr><td>CS3251</td><td>Programming in C</td><td>38</td></tr>
     </table>
   </div>
 </body></html>`;
@@ -202,6 +209,9 @@ describe('RovanPortalClient (jitsriperumbudur.org/studentlogin/ ROVAN IMS integr
     expect(ciaRes.body.data.subjects[0].subjectCode).toBe('CCS356');
     expect(ciaRes.body.data.subjects[0].totalScored).toBe(36);
     expect(ciaRes.body.data.subjects[0].assessments.some((a: { label: string }) => a.label === 'CIE I')).toBe(true);
+    expect(ciaRes.body.data.semesterRecords).toHaveLength(2);
+    expect(ciaRes.body.data.semesterRecords[1].semester).toBe(2);
+    expect(ciaRes.body.data.semesterRecords[1].subjects[0].subjectCode).toBe('CS3251');
 
     const noticeRes = await request(app)
       .get('/api/v1/circulars')

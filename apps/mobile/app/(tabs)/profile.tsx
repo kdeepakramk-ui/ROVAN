@@ -122,7 +122,7 @@ export default function ProfileScreen() {
             {attendance ? `${attendance.overallPercentage}%` : '--'}
           </Text>
           <Text style={[styles.muted, { color: colors.muted }]}>
-            {attendance ? `${attendance.overallAttended}/${attendance.overallTotal} hrs` : 'Auto-sync 09:00 AM'}
+            {attendance ? `${attendance.overallAttended}/${attendance.overallTotal} days` : 'Auto-sync 09:00 AM'}
           </Text>
         </View>
 

@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { ExamApplication, ExamPerformance, SubjectAssessment } from '@jit-campus/shared';
+import {
+  ExamApplication,
+  ExamPerformance,
+  SemesterMarks,
+  SubjectAssessment,
+} from '@jit-campus/shared';
 import { extractErrorMessage, mobileApi } from '../../src/api/client';
 import { useTheme } from '../../src/theme/ThemeContext';
 
@@ -44,11 +49,13 @@ function subjectPct(sub: SubjectAssessment): number {
 export default function AcademicsScreen() {
   const { colors } = useTheme();
   const [segment, setSegment] = useState<AcademicSegment>('CIA');
+  const [selectedSemester, setSelectedSemester] = useState<number | null>(null);
   const [sortMode, setSortMode] = useState<SortMode>('CODE');
   const [search, setSearch] = useState('');
   const [cia, setCia] = useState<ExamPerformance | null>(null);
   const [sea, setSea] = useState<ExamPerformance | null>(null);
   const [apps, setApps] = useState<ExamApplication[]>([]);
+  const [profileSem, setProfileSem] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -56,32 +63,66 @@ export default function AcademicsScreen() {
       mobileApi.getCIAPerformance(),
       mobileApi.getSEAPerformance(),
       mobileApi.getExamApplications(),
+      mobileApi.getStudentProfile().catch(() => null),
     ])
-      .then(([ciaData, seaData, appData]) => {
+      .then(([ciaData, seaData, appData, prof]) => {
         setCia(ciaData);
         setSea(seaData);
         setApps(appData);
+        setProfileSem(prof?.semester ?? null);
+        setSelectedSemester(
+          ciaData.semesterRecords?.[0]?.semester ??
+            ciaData.semester ??
+            seaData.semesterRecords?.[0]?.semester ??
+            seaData.semester ??
+            prof?.semester ??
+            null
+        );
       })
       .catch((err) => setError(extractErrorMessage(err)));
   }, []);
 
+  const availableSemesters = useMemo(() => {
+    const maxSem = Math.max(
+      profileSem ?? 0,
+      cia?.semester ?? 0,
+      sea?.semester ?? 0,
+      ...(cia?.semesterRecords?.map((r) => r.semester) ?? [0]),
+      ...(sea?.semesterRecords?.map((r) => r.semester) ?? [0]),
+      ...(apps.map((a) => a.semester) ?? [0])
+    );
+    const list: number[] = [];
+    for (let s = maxSem; s >= 1; s--) list.push(s);
+    return list;
+  }, [profileSem, cia, sea, apps]);
+
   const activePerformance = segment === 'CIA' ? cia : sea;
 
+  const semesterSubjects = useMemo<SubjectAssessment[]>(() => {
+    if (!activePerformance) return [];
+    if (selectedSemester === null) return activePerformance.subjects;
+    const match: SemesterMarks | undefined = activePerformance.semesterRecords?.find(
+      (r) => r.semester === selectedSemester
+    );
+    if (match) return match.subjects;
+    if (activePerformance.semester === selectedSemester) return activePerformance.subjects;
+    return [];
+  }, [activePerformance, selectedSemester]);
+
   const overview = useMemo(() => {
-    if (!activePerformance || activePerformance.subjects.length === 0) {
+    if (semesterSubjects.length === 0) {
       return { totalScored: 0, totalMax: 0, percentage: 0, passedCount: 0 };
     }
-    const totalScored = activePerformance.subjects.reduce((s, x) => s + x.totalScored, 0);
-    const totalMax = activePerformance.subjects.reduce((s, x) => s + x.totalMax, 0);
+    const totalScored = semesterSubjects.reduce((s, x) => s + x.totalScored, 0);
+    const totalMax = semesterSubjects.reduce((s, x) => s + x.totalMax, 0);
     const percentage = totalMax > 0 ? Math.round((totalScored / totalMax) * 10000) / 100 : 0;
-    const passedCount = activePerformance.subjects.filter((s) => s.gradeStatus === 'PASS').length;
+    const passedCount = semesterSubjects.filter((s) => s.gradeStatus === 'PASS').length;
     return { totalScored, totalMax, percentage, passedCount };
-  }, [activePerformance]);
+  }, [semesterSubjects]);
 
   const orderedSubjects = useMemo(() => {
-    if (!activePerformance) return [];
     const q = search.trim().toLowerCase();
-    const list = activePerformance.subjects.filter(
+    const list = semesterSubjects.filter(
       (s) =>
         !q ||
         s.subjectCode.toLowerCase().includes(q) ||
@@ -96,7 +137,7 @@ export default function AcademicsScreen() {
     return [...list].sort((a, b) =>
       a.subjectCode.localeCompare(b.subjectCode, undefined, { numeric: true, sensitivity: 'base' })
     );
-  }, [activePerformance, search, sortMode]);
+  }, [semesterSubjects, search, sortMode]);
 
   const orderedApps = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -108,13 +149,15 @@ export default function AcademicsScreen() {
           sensitivity: 'base',
         });
       })
-      .filter(
-        (app) =>
+      .filter((app) => {
+        if (selectedSemester !== null && app.semester !== selectedSemester) return false;
+        return (
           !q ||
           app.subjectCode.toLowerCase().includes(q) ||
           app.subjectName.toLowerCase().includes(q)
-      );
-  }, [apps, search]);
+        );
+      });
+  }, [apps, search, selectedSemester]);
 
   return (
     <ScrollView contentContainerStyle={[styles.container, { backgroundColor: colors.bg }]}>
@@ -124,7 +167,7 @@ export default function AcademicsScreen() {
         </Text>
       )}
 
-      {/* SEGMENTED CONTROLS & SEARCH */}
+      {/* SEGMENTED CONTROLS, SEMESTER PICKER & SEARCH */}
       <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <View style={styles.segmentRow}>
           {(['CIA', 'SEA', 'EXAMS'] as AcademicSegment[]).map((key) => {
@@ -145,6 +188,32 @@ export default function AcademicsScreen() {
             );
           })}
         </View>
+
+        {availableSemesters.length > 0 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.semScroll}>
+            {availableSemesters.map((sem) => {
+              const active = selectedSemester === sem;
+              return (
+                <TouchableOpacity
+                  key={`sem-${sem}`}
+                  style={[
+                    styles.sortChip,
+                    {
+                      marginRight: 8,
+                      backgroundColor: active ? colors.accent : colors.subtle,
+                      borderColor: active ? colors.accent : colors.border,
+                    },
+                  ]}
+                  onPress={() => setSelectedSemester(sem)}
+                >
+                  <Text style={[styles.sortChipText, { color: active ? '#ffffff' : colors.textSecondary }]}>
+                    Sem {sem}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        )}
 
         <TextInput
           style={[
@@ -189,94 +258,105 @@ export default function AcademicsScreen() {
         )}
       </View>
 
-      {segment !== 'EXAMS' && activePerformance && (
+      {segment !== 'EXAMS' && (
         <>
-          {/* 2x2 KPI BENTO STRIP */}
-          <View style={styles.kpiRow}>
-            <View style={[styles.kpiTile, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text style={[styles.kpiVal, { color: colors.text }]}>
-                {overview.totalScored}/{overview.totalMax}
-              </Text>
-              <Text style={[styles.kpiLabel, { color: colors.muted }]}>{segment} TOTAL</Text>
-            </View>
-            <View style={[styles.kpiTile, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text style={[styles.kpiVal, { color: colors.text }]}>{overview.percentage}%</Text>
-              <Text style={[styles.kpiLabel, { color: colors.muted }]}>AGGREGATE</Text>
-            </View>
-          </View>
-
-          <View style={styles.kpiRow}>
-            <View style={[styles.kpiTile, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text style={[styles.kpiVal, { color: colors.text }]}>
-                {overview.passedCount}/{activePerformance.subjects.length}
-              </Text>
-              <Text style={[styles.kpiLabel, { color: colors.muted }]}>ABOVE THRESHOLD</Text>
-            </View>
-            <View style={[styles.kpiTile, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text style={[styles.kpiVal, { color: colors.text }]}>
-                {activePerformance.cgpa ?? 'null'}
-              </Text>
-              <Text style={[styles.kpiLabel, { color: colors.muted }]}>
-                SEM {activePerformance.semester ?? 'null'} • CGPA
-              </Text>
-            </View>
-          </View>
-
-          {orderedSubjects.map((sub) => {
-            const pct = subjectPct(sub);
-            return (
-              <View
-                key={sub.subjectCode}
-                style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
-              >
-                <View style={styles.row}>
-                  <Text style={[styles.title, { color: colors.text }]}>
-                    {sub.subjectCode} — {sub.subjectName}
+          {semesterSubjects.length > 0 && (
+            <>
+              <View style={styles.kpiRow}>
+                <View style={[styles.kpiTile, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <Text style={[styles.kpiVal, { color: colors.text }]}>
+                    {overview.totalScored}/{overview.totalMax}
                   </Text>
-                  <Text
-                    style={[
-                      styles.badge,
-                      {
-                        backgroundColor:
-                          sub.gradeStatus === 'PASS' ? colors.greenBg : colors.amberBg,
-                        color: sub.gradeStatus === 'PASS' ? colors.greenFg : colors.amberFg,
-                      },
-                    ]}
-                  >
-                    {sub.gradeStatus}
+                  <Text style={[styles.kpiLabel, { color: colors.muted }]}>
+                    {segment} SEM {selectedSemester ?? 'null'}
                   </Text>
                 </View>
-
-                <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
-                  <View
-                    style={[
-                      styles.progressFill,
-                      {
-                        width: `${Math.min(100, Math.max(0, pct))}%`,
-                        backgroundColor: colors.accent,
-                      },
-                    ]}
-                  />
-                </View>
-
-                {sortAssessments(sub.assessments).map((a) => (
-                  <View key={a.label} style={styles.row}>
-                    <Text style={[styles.muted, { color: colors.muted }]}>{a.label}</Text>
-                    <Text style={[styles.score, { color: colors.text }]}>
-                      {a.scoredMarks} / {a.maxMarks}
-                    </Text>
-                  </View>
-                ))}
-
-                <View style={[styles.row, styles.totalRow, { borderTopColor: colors.border }]}>
-                  <Text style={[styles.title, { color: colors.text }]}>Total ({pct}%)</Text>
-                  <Text style={[styles.title, { color: colors.accent }]}>
-                    {sub.totalScored} / {sub.totalMax}
-                  </Text>
+                <View style={[styles.kpiTile, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <Text style={[styles.kpiVal, { color: colors.text }]}>{overview.percentage}%</Text>
+                  <Text style={[styles.kpiLabel, { color: colors.muted }]}>AGGREGATE</Text>
                 </View>
               </View>
-            );
-          })}
+
+              <View style={styles.kpiRow}>
+                <View style={[styles.kpiTile, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <Text style={[styles.kpiVal, { color: colors.text }]}>
+                    {overview.passedCount}/{semesterSubjects.length}
+                  </Text>
+                  <Text style={[styles.kpiLabel, { color: colors.muted }]}>ABOVE THRESHOLD</Text>
+                </View>
+                <View style={[styles.kpiTile, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <Text style={[styles.kpiVal, { color: colors.text }]}>
+                    {activePerformance?.cgpa ?? 'null'}
+                  </Text>
+                  <Text style={[styles.kpiLabel, { color: colors.muted }]}>CGPA</Text>
+                </View>
+              </View>
+            </>
+          )}
+
+          {orderedSubjects.length === 0 ? (
+            <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Text style={{ color: colors.muted }}>
+                No {segment} records available for {selectedSemester ? `Sem ${selectedSemester}` : 'this view'}.
+              </Text>
+            </View>
+          ) : (
+            orderedSubjects.map((sub) => {
+              const pct = subjectPct(sub);
+              return (
+                <View
+                  key={sub.subjectCode}
+                  style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                >
+                  <View style={styles.row}>
+                    <Text style={[styles.title, { color: colors.text }]}>
+                      {sub.subjectCode} — {sub.subjectName}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.badge,
+                        {
+                          backgroundColor:
+                            sub.gradeStatus === 'PASS' ? colors.greenBg : colors.amberBg,
+                          color: sub.gradeStatus === 'PASS' ? colors.greenFg : colors.amberFg,
+                        },
+                      ]}
+                    >
+                      {sub.gradeStatus}
+                    </Text>
+                  </View>
+
+                  <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+                    <View
+                      style={[
+                        styles.progressFill,
+                        {
+                          width: `${Math.min(100, Math.max(0, pct))}%`,
+                          backgroundColor: colors.accent,
+                        },
+                      ]}
+                    />
+                  </View>
+
+                  {sortAssessments(sub.assessments).map((a) => (
+                    <View key={a.label} style={styles.row}>
+                      <Text style={[styles.muted, { color: colors.muted }]}>{a.label}</Text>
+                      <Text style={[styles.score, { color: colors.text }]}>
+                        {a.scoredMarks} / {a.maxMarks}
+                      </Text>
+                    </View>
+                  ))}
+
+                  <View style={[styles.row, styles.totalRow, { borderTopColor: colors.border }]}>
+                    <Text style={[styles.title, { color: colors.text }]}>Total ({pct}%)</Text>
+                    <Text style={[styles.title, { color: colors.accent }]}>
+                      {sub.totalScored} / {sub.totalMax}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })
+          )}
         </>
       )}
 
@@ -325,6 +405,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   segmentText: { fontWeight: '700', fontSize: 12 },
+  semScroll: { flexGrow: 0 },
   sortRow: { flexDirection: 'row', gap: 8, marginTop: 2 },
   sortChip: {
     paddingHorizontal: 12,

@@ -5,6 +5,7 @@ import {
   Department,
   ExamPerformance,
   PortalSyncPayload,
+  SemesterMarks,
   StudentProfile,
   SubjectAssessment,
   SubjectAttendance,
@@ -479,15 +480,118 @@ export function parseAttendanceFromPortalHtml(
   return undefined;
 }
 
-function parseFirstSelectSemesterLabel(html: string): number | null {
+function parseSelectSemesterOptions(html: string): Array<{ value: string; semester: number }> {
   const selectMatch = html.match(/<select\b[^>]*>([\s\S]*?)<\/select>/i);
-  if (!selectMatch?.[1]) return null;
-  const optMatch = selectMatch[1].match(/<option\b[^>]*>([\s\S]*?)<\/option>/i);
-  return optMatch?.[1] ? parseSemesterNumber(stripHtmlTags(optMatch[1])) : null;
+  if (!selectMatch?.[1]) return [];
+  const options: Array<{ value: string; semester: number }> = [];
+  const optRegex = /<option\b([^>]*)>([\s\S]*?)<\/option>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = optRegex.exec(selectMatch[1])) !== null) {
+    const attrs = m[1] ?? '';
+    const valMatch = attrs.match(/\bvalue\s*=\s*["']([^"']*)["']/i);
+    const semNum = parseSemesterNumber(stripHtmlTags(m[2] ?? ''));
+    if (semNum !== null) {
+      options.push({
+        value: valMatch?.[1]?.trim() || String(options.length + 1),
+        semester: semNum,
+      });
+    }
+  }
+  return options;
+}
+
+function parseSingleCiaBlock(scopeHtml: string): SubjectAssessment[] {
+  const tblMatch = scopeHtml.match(
+    /<table\b[^>]*class\s*=\s*["'][^"']*tbl_int[^"']*["'][^>]*>([\s\S]*?)<\/table>/i
+  );
+  if (!tblMatch?.[1]) return [];
+
+  const subjects: SubjectAssessment[] = [];
+  const subjectMap = new Map<string, SubjectAssessment>();
+  const rowRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
+  let rowMatch: RegExpExecArray | null;
+
+  while ((rowMatch = rowRegex.exec(tblMatch[1])) !== null) {
+    const cells = extractTableCells(rowMatch[1] ?? '');
+    if (cells.length < 3) continue;
+    if ((cells[0] ?? '').toLowerCase().includes('course code')) continue;
+
+    const score = Number.parseFloat(cells[2] ?? '');
+    if (!Number.isFinite(score)) continue;
+
+    const code = cells[0] ?? 'SUB';
+    const maxInternal = score > 40 ? 60 : 40;
+    const item: SubjectAssessment = {
+      subjectCode: code,
+      subjectName: cells[1] ?? code,
+      credits: 3,
+      assessments: [{ label: 'Internal Mark', scoredMarks: score, maxMarks: maxInternal }],
+      totalScored: score,
+      totalMax: maxInternal,
+      gradeStatus: score >= Math.round(maxInternal * 0.4) ? 'PASS' : 'PENDING',
+    };
+    subjects.push(item);
+    if (!subjectMap.has(code)) {
+      subjectMap.set(code, item);
+    }
+  }
+
+  const componentLabels = [
+    'Assignment1',
+    'Assignment2',
+    'Skill Based Test',
+    'Assignment3',
+    'LAB ASSESSMENTS',
+    'MODEL PRACTICAL\\(ONLY LAB\\)',
+    'CIE I',
+    'CIE II',
+    'MODEL EXAM',
+    'ATTENDANCE-LAB',
+    'ATTENDANCE',
+  ];
+  const headingRegex = new RegExp(`(${componentLabels.join('|')})`, 'gi');
+  let headingMatch: RegExpExecArray | null;
+  while ((headingMatch = headingRegex.exec(scopeHtml)) !== null) {
+    const sectionLabel = headingMatch[1] ?? 'Component';
+    const afterHeading = scopeHtml.slice(headingMatch.index + sectionLabel.length);
+    const tableMatch = afterHeading.match(
+      /<table\b[^>]*>([\s\S]*?Course Code[\s\S]*?)<\/table>/i
+    );
+    if (!tableMatch?.[1]) continue;
+
+    const innerRowRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
+    let secRow: RegExpExecArray | null;
+    while ((secRow = innerRowRegex.exec(tableMatch[1])) !== null) {
+      const cells = extractTableCells(secRow[1] ?? '');
+      if (cells.length < 4) continue;
+      if ((cells[0] ?? '').toLowerCase().includes('course code')) continue;
+
+      const code = cells[0] ?? '';
+      const conducted = Number.parseFloat(cells[2] ?? '');
+      const obtained = Number.parseFloat(cells[3] ?? '');
+      const targetSub = subjectMap.get(code);
+      if (
+        targetSub &&
+        Number.isFinite(conducted) &&
+        conducted > 0 &&
+        Number.isFinite(obtained) &&
+        !targetSub.assessments.some((a) => a.label.toLowerCase() === sectionLabel.toLowerCase())
+      ) {
+        targetSub.assessments.push({
+          label: sectionLabel,
+          scoredMarks: obtained,
+          maxMarks: conducted,
+        });
+      }
+    }
+  }
+
+  return subjects;
 }
 
 /**
- * Parses ROVAN IMS CIA performance page (`show_int_1_dtl`: `table.tbl_int` + breakdown sections).
+ * Parses ROVAN IMS CIA performance page (`show_int_<N>_dtl`: `table.tbl_int` + breakdown sections)
+ * across all available semester blocks.
  */
 export function parseCiaFromPortalHtml(
   htmlPages: string[],
@@ -498,104 +602,205 @@ export function parseCiaFromPortalHtml(
   for (const html of htmlPages) {
     if (!html.includes('tbl_int') && !html.includes('Internal Mark')) continue;
 
-    const ciaSemester = parseFirstSelectSemesterLabel(html) ?? fallbackSemester;
-    const scopeHtml = sliceSemesterBlock(html, 'show_int_', 1) ?? html;
+    const options = parseSelectSemesterOptions(html);
+    const semesterRecords: SemesterMarks[] = [];
+    const seenSemesters = new Set<number>();
 
-    const tblMatch = scopeHtml.match(
-      /<table\b[^>]*class\s*=\s*["'][^"']*tbl_int[^"']*["'][^>]*>([\s\S]*?)<\/table>/i
-    );
-    if (!tblMatch?.[1]) continue;
-
-    const subjects: SubjectAssessment[] = [];
-    const subjectMap = new Map<string, SubjectAssessment>();
-    const rowRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
-    let rowMatch: RegExpExecArray | null;
-
-    while ((rowMatch = rowRegex.exec(tblMatch[1])) !== null) {
-      const cells = extractTableCells(rowMatch[1] ?? '');
-      if (cells.length < 3) continue;
-      if ((cells[0] ?? '').toLowerCase().includes('course code')) continue;
-
-      const score = Number.parseFloat(cells[2] ?? '');
-      if (!Number.isFinite(score)) continue;
-
-      const code = cells[0] ?? 'SUB';
-      const maxInternal = score > 40 ? 60 : 40;
-      const item: SubjectAssessment = {
-        subjectCode: code,
-        subjectName: cells[1] ?? code,
-        credits: 3,
-        assessments: [{ label: 'Internal Mark', scoredMarks: score, maxMarks: maxInternal }],
-        totalScored: score,
-        totalMax: maxInternal,
-        gradeStatus: score >= Math.round(maxInternal * 0.4) ? 'PASS' : 'PENDING',
-      };
-      subjects.push(item);
-      if (!subjectMap.has(code)) {
-        subjectMap.set(code, item);
-      }
-    }
-
-    // Match each component label heading followed by its Course Code breakdown table
-    const componentLabels = [
-      'Assignment1',
-      'Assignment2',
-      'Skill Based Test',
-      'Assignment3',
-      'LAB ASSESSMENTS',
-      'MODEL PRACTICAL\\(ONLY LAB\\)',
-      'CIE I',
-      'CIE II',
-      'MODEL EXAM',
-      'ATTENDANCE-LAB',
-      'ATTENDANCE',
-    ];
-    const headingRegex = new RegExp(`(${componentLabels.join('|')})`, 'gi');
-    let headingMatch: RegExpExecArray | null;
-    while ((headingMatch = headingRegex.exec(scopeHtml)) !== null) {
-      const sectionLabel = headingMatch[1] ?? 'Component';
-      const afterHeading = scopeHtml.slice(headingMatch.index + sectionLabel.length);
-      const tableMatch = afterHeading.match(
-        /<table\b[^>]*>([\s\S]*?Course Code[\s\S]*?)<\/table>/i
-      );
-      if (!tableMatch?.[1]) continue;
-
-      const innerRowRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
-      let secRow: RegExpExecArray | null;
-      while ((secRow = innerRowRegex.exec(tableMatch[1])) !== null) {
-        const cells = extractTableCells(secRow[1] ?? '');
-        if (cells.length < 4) continue;
-        if ((cells[0] ?? '').toLowerCase().includes('course code')) continue;
-
-        const code = cells[0] ?? '';
-        const conducted = Number.parseFloat(cells[2] ?? '');
-        const obtained = Number.parseFloat(cells[3] ?? '');
-        const targetSub = subjectMap.get(code);
-        if (
-          targetSub &&
-          Number.isFinite(conducted) &&
-          conducted > 0 &&
-          Number.isFinite(obtained) &&
-          !targetSub.assessments.some((a) => a.label.toLowerCase() === sectionLabel.toLowerCase())
-        ) {
-          targetSub.assessments.push({
-            label: sectionLabel,
-            scoredMarks: obtained,
-            maxMarks: conducted,
+    if (options.length > 0) {
+      for (let i = 0; i < options.length; i++) {
+        const opt = options[i]!;
+        const idxNum = Number.parseInt(opt.value, 10);
+        const blockIdx = Number.isFinite(idxNum) && idxNum >= 1 ? idxNum : i + 1;
+        const scopeHtml = sliceSemesterBlock(html, 'show_int_', blockIdx);
+        if (!scopeHtml) continue;
+        const blockSubjects = parseSingleCiaBlock(scopeHtml);
+        if (blockSubjects.length > 0 && !seenSemesters.has(opt.semester)) {
+          seenSemesters.add(opt.semester);
+          semesterRecords.push({
+            semester: opt.semester,
+            academicYear: null,
+            cgpa: null,
+            subjects: blockSubjects,
           });
         }
       }
     }
 
-    if (subjects.length > 0) {
+    if (semesterRecords.length === 0) {
+      const ciaSemester = options[0]?.semester ?? fallbackSemester;
+      const scopeHtml = sliceSemesterBlock(html, 'show_int_', 1) ?? html;
+      const subjects = parseSingleCiaBlock(scopeHtml);
+      if (subjects.length > 0) {
+        if (ciaSemester !== null) {
+          semesterRecords.push({
+            semester: ciaSemester,
+            academicYear: null,
+            cgpa: null,
+            subjects,
+          });
+        }
+        return {
+          userId,
+          registerNumber,
+          semester: ciaSemester,
+          assessmentType: 'CIA',
+          academicYear: null,
+          cgpa: null,
+          subjects,
+          semesterRecords: semesterRecords.length > 0 ? semesterRecords : undefined,
+          lastSyncedAt: new Date().toISOString(),
+        };
+      }
+    } else {
+      semesterRecords.sort((a, b) => b.semester - a.semester);
+      const primary = semesterRecords[0]!;
       return {
         userId,
         registerNumber,
-        semester: ciaSemester,
+        semester: primary.semester,
         assessmentType: 'CIA',
+        academicYear: primary.academicYear ?? null,
+        cgpa: primary.cgpa ?? null,
+        subjects: primary.subjects,
+        semesterRecords,
+        lastSyncedAt: new Date().toISOString(),
+      };
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * Parses ROVAN IMS SEA / End-Semester grade page (`type=ESA`) across semester blocks when published.
+ */
+export function parseSeaFromPortalHtml(
+  htmlPages: string[],
+  registerNumber: string | null,
+  fallbackSemester: number | null,
+  userId: string
+): ExamPerformance | undefined {
+  const gradeToPoints: Record<string, number> = {
+    O: 100,
+    'A+': 90,
+    A: 80,
+    'B+': 70,
+    B: 60,
+    C: 50,
+    P: 50,
+  };
+
+  for (const html of htmlPages) {
+    const lower = html.toLowerCase();
+    if (!lower.includes('grade') && !lower.includes('end sem') && !lower.includes('esa')) {
+      continue;
+    }
+    if (lower.includes('tbl_int') || lower.includes('internal mark')) continue;
+
+    const options = parseSelectSemesterOptions(html);
+    const parseSeaTable = (scopeHtml: string): SubjectAssessment[] => {
+      const subjects: SubjectAssessment[] = [];
+      const rowRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
+      let isGradeTable = false;
+      let rowMatch: RegExpExecArray | null;
+      while ((rowMatch = rowRegex.exec(scopeHtml)) !== null) {
+        const cells = extractTableCells(rowMatch[1] ?? '');
+        if (cells.length < 3) continue;
+        const headerText = cells.join(' ').toLowerCase();
+        if (headerText.includes('course code') && (headerText.includes('grade') || headerText.includes('result'))) {
+          isGradeTable = true;
+          continue;
+        }
+        if (!isGradeTable) continue;
+
+        const code = cells[0] ?? '';
+        const name = cells[1] ?? code;
+        if (!code || code.toLowerCase().includes('course code')) continue;
+
+        const lastCells = cells.slice(2).map((c) => c.trim().toUpperCase());
+        const gradeToken = lastCells.find((c) => gradeToPoints[c] !== undefined || c === 'RA' || c === 'U' || c === 'W' || c === 'AB');
+        const numericScore = cells
+          .slice(2)
+          .map((c) => Number.parseFloat(c))
+          .find((n) => Number.isFinite(n) && n >= 0 && n <= 100);
+
+        const isReappear =
+          lastCells.some((c) => c === 'RA' || c === 'U' || c === 'FAIL' || c === 'REAPPEAR' || c === 'AB');
+        const scored =
+          numericScore ?? (gradeToken && gradeToPoints[gradeToken] !== undefined ? gradeToPoints[gradeToken]! : 0);
+
+        subjects.push({
+          subjectCode: code,
+          subjectName: name,
+          credits: 3,
+          assessments: [
+            {
+              label: gradeToken ? `Grade (${gradeToken})` : 'End Sem',
+              scoredMarks: scored,
+              maxMarks: 100,
+            },
+          ],
+          totalScored: scored,
+          totalMax: 100,
+          gradeStatus: isReappear ? 'REAPPEAR' : scored > 0 || gradeToken ? 'PASS' : 'PENDING',
+        });
+      }
+      return subjects;
+    };
+
+    const semesterRecords: SemesterMarks[] = [];
+    const seen = new Set<number>();
+    if (options.length > 0) {
+      for (let i = 0; i < options.length; i++) {
+        const opt = options[i]!;
+        const idxNum = Number.parseInt(opt.value, 10);
+        const blockIdx = Number.isFinite(idxNum) && idxNum >= 1 ? idxNum : i + 1;
+        const scopeHtml =
+          sliceSemesterBlock(html, 'show_ext_', blockIdx) ??
+          sliceSemesterBlock(html, 'show_esa_', blockIdx) ??
+          sliceSemesterBlock(html, 'show_', blockIdx);
+        if (!scopeHtml) continue;
+        const subs = parseSeaTable(scopeHtml);
+        if (subs.length > 0 && !seen.has(opt.semester)) {
+          seen.add(opt.semester);
+          semesterRecords.push({
+            semester: opt.semester,
+            academicYear: null,
+            cgpa: null,
+            subjects: subs,
+          });
+        }
+      }
+    }
+
+    if (semesterRecords.length === 0) {
+      const subs = parseSeaTable(html);
+      if (subs.length > 0) {
+        const sem = options[0]?.semester ?? fallbackSemester;
+        return {
+          userId,
+          registerNumber,
+          semester: sem,
+          assessmentType: 'SEA',
+          academicYear: null,
+          cgpa: null,
+          subjects: subs,
+          semesterRecords: sem ? [{ semester: sem, academicYear: null, cgpa: null, subjects: subs }] : undefined,
+          lastSyncedAt: new Date().toISOString(),
+        };
+      }
+    } else {
+      semesterRecords.sort((a, b) => b.semester - a.semester);
+      const primary = semesterRecords[0]!;
+      return {
+        userId,
+        registerNumber,
+        semester: primary.semester,
+        assessmentType: 'SEA',
         academicYear: null,
         cgpa: null,
-        subjects,
+        subjects: primary.subjects,
+        semesterRecords,
         lastSyncedAt: new Date().toISOString(),
       };
     }
@@ -667,6 +872,12 @@ export function buildSyncPayloadFromPortalPages(
     profile.semester,
     userId
   );
+  const sea = parseSeaFromPortalHtml(
+    htmlPages,
+    profile.registerNumber,
+    profile.semester,
+    userId
+  );
   const circulars = parseNoticesFromPortalHtml(htmlPages);
 
   // Add accurate per-semester attendance summaries from attendance.php
@@ -698,6 +909,7 @@ export function buildSyncPayloadFromPortalPages(
     },
     attendance,
     cia,
+    sea,
     circulars: circulars.length > 0 ? circulars : undefined,
   };
 }

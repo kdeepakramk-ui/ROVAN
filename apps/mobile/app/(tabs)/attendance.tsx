@@ -113,10 +113,10 @@ export default function AttendanceOdScreen() {
           </View>
 
           <Text style={[styles.muted, { color: colors.muted }]}>
-            {attendance.overallAttended}/{attendance.overallTotal} hrs •{' '}
+            {attendance.overallAttended}/{attendance.overallTotal} days •{' '}
             {margin.isSafe
-              ? `Can safely miss ${margin.canMissClasses} class(es) (>= 75%).`
-              : `Need ${margin.classesNeeded} consecutive class(es) for 75%.`}
+              ? `Can safely miss ${margin.canMissClasses} day(s) (>= 75%).`
+              : `Need ${margin.classesNeeded} consecutive day(s) for 75%.`}
           </Text>
 
           {[...attendance.subjects]
@@ -133,7 +133,7 @@ export default function AttendanceOdScreen() {
                     {sub.subjectCode} — {sub.subjectName}
                   </Text>
                   <Text style={[styles.muted, { color: colors.muted }]}>
-                    {sub.attendedClasses}/{sub.totalClasses} hrs
+                    {sub.attendedClasses}/{sub.totalClasses} days
                   </Text>
                 </View>
                 <Text style={[styles.subjectPct, { color: colors.accent }]}>{sub.percentage}%</Text>

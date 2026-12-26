@@ -21,6 +21,15 @@ export const SubjectAssessmentSchema = z.object({
 
 export type SubjectAssessment = z.infer<typeof SubjectAssessmentSchema>;
 
+export const SemesterMarksSchema = z.object({
+  semester: z.number().int().min(1).max(8),
+  academicYear: z.string().nullable().optional(),
+  cgpa: z.number().min(0).max(10).nullable().optional(),
+  subjects: z.array(SubjectAssessmentSchema),
+});
+
+export type SemesterMarks = z.infer<typeof SemesterMarksSchema>;
+
 export const ExamPerformanceSchema = z.object({
   userId: z.string(),
   registerNumber: z.string().nullable(),
@@ -29,6 +38,7 @@ export const ExamPerformanceSchema = z.object({
   academicYear: z.string().nullable(),
   cgpa: z.number().min(0).max(10).nullable().optional(),
   subjects: z.array(SubjectAssessmentSchema),
+  semesterRecords: z.array(SemesterMarksSchema).optional(),
   lastSyncedAt: z.string().nullable(),
 });
 

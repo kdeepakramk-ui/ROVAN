@@ -197,7 +197,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 6 }}>
               <span className="jit-kpi-value">{attPct}%</span>
               <span className="jit-muted">
-                ({attendance?.overallAttended ?? 0}/{attendance?.overallTotal ?? 0} hrs)
+                ({attendance?.overallAttended ?? 0}/{attendance?.overallTotal ?? 0} days)
               </span>
             </div>
             <div className="jit-progress" style={{ marginTop: 8 }}>
