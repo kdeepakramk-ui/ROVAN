@@ -480,24 +480,31 @@ export function parseAttendanceFromPortalHtml(
   return undefined;
 }
 
-function parseSelectSemesterOptions(html: string): Array<{ value: string; semester: number }> {
-  const selectMatch = html.match(/<select\b[^>]*>([\s\S]*?)<\/select>/i);
-  if (!selectMatch?.[1]) return [];
-  const options: Array<{ value: string; semester: number }> = [];
-  const optRegex = /<option\b([^>]*)>([\s\S]*?)<\/option>/gi;
-  let m: RegExpExecArray | null;
-  while ((m = optRegex.exec(selectMatch[1])) !== null) {
-    const attrs = m[1] ?? '';
-    const valMatch = attrs.match(/\bvalue\s*=\s*["']([^"']*)["']/i);
-    const semNum = parseSemesterNumber(stripHtmlTags(m[2] ?? ''));
-    if (semNum !== null) {
-      options.push({
-        value: valMatch?.[1]?.trim() || String(options.length + 1),
-        semester: semNum,
-      });
+export function parseSelectSemesterOptions(
+  html: string
+): Array<{ value: string; semester: number }> {
+  const selectRegex = /<select\b[^>]*>([\s\S]*?)<\/select>/gi;
+  let selMatch: RegExpExecArray | null;
+  while ((selMatch = selectRegex.exec(html)) !== null) {
+    const options: Array<{ value: string; semester: number }> = [];
+    const optRegex = /<option\b([^>]*)>([\s\S]*?)<\/option>/gi;
+    let m: RegExpExecArray | null;
+    while ((m = optRegex.exec(selMatch[1] ?? '')) !== null) {
+      const attrs = m[1] ?? '';
+      const valMatch = attrs.match(/\bvalue\s*=\s*["']([^"']*)["']/i);
+      const semNum = parseSemesterNumber(stripHtmlTags(m[2] ?? ''));
+      if (semNum !== null) {
+        options.push({
+          value: valMatch?.[1]?.trim() || String(options.length + 1),
+          semester: semNum,
+        });
+      }
+    }
+    if (options.length > 0) {
+      return options;
     }
   }
-  return options;
+  return [];
 }
 
 function parseSingleCiaBlock(scopeHtml: string): SubjectAssessment[] {
@@ -599,14 +606,18 @@ export function parseCiaFromPortalHtml(
   fallbackSemester: number | null,
   userId: string
 ): ExamPerformance | undefined {
+  const semesterRecords: SemesterMarks[] = [];
+  const seenSemesters = new Set<number>();
+
   for (const html of htmlPages) {
     if (!html.includes('tbl_int') && !html.includes('Internal Mark')) continue;
 
+    const tagMatch = html.match(/<!--\s*JIT_SEMESTER:(\d+)\s*-->/);
+    const explicitSem = tagMatch?.[1] ? Number.parseInt(tagMatch[1], 10) : null;
     const options = parseSelectSemesterOptions(html);
-    const semesterRecords: SemesterMarks[] = [];
-    const seenSemesters = new Set<number>();
 
     if (options.length > 0) {
+      let matchedAnyOption = false;
       for (let i = 0; i < options.length; i++) {
         const opt = options[i]!;
         const idxNum = Number.parseInt(opt.value, 10);
@@ -614,58 +625,61 @@ export function parseCiaFromPortalHtml(
         const scopeHtml = sliceSemesterBlock(html, 'show_int_', blockIdx);
         if (!scopeHtml) continue;
         const blockSubjects = parseSingleCiaBlock(scopeHtml);
-        if (blockSubjects.length > 0 && !seenSemesters.has(opt.semester)) {
-          seenSemesters.add(opt.semester);
-          semesterRecords.push({
-            semester: opt.semester,
-            academicYear: null,
-            cgpa: null,
-            subjects: blockSubjects,
-          });
+        if (blockSubjects.length > 0) {
+          matchedAnyOption = true;
+          if (!seenSemesters.has(opt.semester)) {
+            seenSemesters.add(opt.semester);
+            semesterRecords.push({
+              semester: opt.semester,
+              academicYear: null,
+              cgpa: null,
+              subjects: blockSubjects,
+            });
+          }
         }
       }
+      if (matchedAnyOption) continue;
     }
 
-    if (semesterRecords.length === 0) {
-      const ciaSemester = options[0]?.semester ?? fallbackSemester;
-      const scopeHtml = sliceSemesterBlock(html, 'show_int_', 1) ?? html;
-      const subjects = parseSingleCiaBlock(scopeHtml);
-      if (subjects.length > 0) {
-        if (ciaSemester !== null) {
-          semesterRecords.push({
-            semester: ciaSemester,
-            academicYear: null,
-            cgpa: null,
-            subjects,
-          });
-        }
-        return {
-          userId,
-          registerNumber,
-          semester: ciaSemester,
-          assessmentType: 'CIA',
-          academicYear: null,
-          cgpa: null,
-          subjects,
-          semesterRecords: semesterRecords.length > 0 ? semesterRecords : undefined,
-          lastSyncedAt: new Date().toISOString(),
-        };
-      }
-    } else {
-      semesterRecords.sort((a, b) => b.semester - a.semester);
-      const primary = semesterRecords[0]!;
+    const ciaSemester = explicitSem ?? options[0]?.semester ?? fallbackSemester;
+    const scopeHtml = sliceSemesterBlock(html, 'show_int_', 1) ?? html;
+    const subjects = parseSingleCiaBlock(scopeHtml);
+    if (subjects.length > 0 && ciaSemester !== null && !seenSemesters.has(ciaSemester)) {
+      seenSemesters.add(ciaSemester);
+      semesterRecords.push({
+        semester: ciaSemester,
+        academicYear: null,
+        cgpa: null,
+        subjects,
+      });
+    } else if (subjects.length > 0 && ciaSemester === null && semesterRecords.length === 0) {
       return {
         userId,
         registerNumber,
-        semester: primary.semester,
+        semester: null,
         assessmentType: 'CIA',
-        academicYear: primary.academicYear ?? null,
-        cgpa: primary.cgpa ?? null,
-        subjects: primary.subjects,
-        semesterRecords,
+        academicYear: null,
+        cgpa: null,
+        subjects,
         lastSyncedAt: new Date().toISOString(),
       };
     }
+  }
+
+  if (semesterRecords.length > 0) {
+    semesterRecords.sort((a, b) => b.semester - a.semester);
+    const primary = semesterRecords[0]!;
+    return {
+      userId,
+      registerNumber,
+      semester: primary.semester,
+      assessmentType: 'CIA',
+      academicYear: primary.academicYear ?? null,
+      cgpa: primary.cgpa ?? null,
+      subjects: primary.subjects,
+      semesterRecords,
+      lastSyncedAt: new Date().toISOString(),
+    };
   }
 
   return undefined;

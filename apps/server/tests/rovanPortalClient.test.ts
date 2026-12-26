@@ -306,4 +306,70 @@ describe('RovanPortalClient (jitsriperumbudur.org/studentlogin/ ROVAN IMS integr
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('PORTAL_CAPTCHA_REQUIRED');
   });
+
+  it('dynamically fetches older CIA semesters via show_int_exam AJAX when not pre-rendered in initial HTML', async () => {
+    const initialCiaOnlySem3 = `
+      <html><body>
+        <script>
+          function show_int_exam(val) {
+            xmlhttp.open("GET", "ajax_cia_marks.php?sem=" + val, true);
+          }
+        </script>
+        <select onchange="show_int_exam(this.value);">
+          <option value="1">SEM III</option>
+          <option value="2">SEM II</option>
+          <option value="3">SEM I</option>
+        </select>
+        <div id="show_int_1_dtl">
+          <table class="tbl_int">
+            <tr><td>Course Code</td><td>Course Name</td><td>Internal Mark</td></tr>
+            <tr><td>CCS356</td><td>OOSE</td><td>36</td></tr>
+          </table>
+        </div>
+      </body></html>`;
+
+    const ajaxSem2 = `
+      <table class="tbl_int">
+        <tr><td>Course Code</td><td>Course Name</td><td>Internal Mark</td></tr>
+        <tr><td>CS3251</td><td>Programming in C</td><td>39</td></tr>
+      </table>`;
+
+    const ajaxSem1 = `
+      <table class="tbl_int">
+        <tr><td>Course Code</td><td>Course Name</td><td>Internal Mark</td></tr>
+        <tr><td>MA3151</td><td>Matrices and Calculus</td><td>35</td></tr>
+      </table>`;
+
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === 'https://jitsriperumbudur.org/studentlogin/' && (!init?.method || init.method === 'GET')) {
+        return new Response(MOCK_LOGIN_HTML, {
+          status: 200,
+          headers: { 'set-cookie': 'PHPSESSID=sess-ajax; path=/' },
+        });
+      }
+      if (url.includes('action=process') && init?.method === 'POST') {
+        return new Response(MOCK_SHELL_HTML, { status: 200 });
+      }
+      if (url.endsWith('personal.php')) {
+        return new Response(MOCK_PERSONAL_PHP_HTML, { status: 200 });
+      }
+      if (url.includes('type=CA')) {
+        return new Response(initialCiaOnlySem3, { status: 200 });
+      }
+      if (url.includes('ajax_cia_marks.php?sem=2')) {
+        return new Response(ajaxSem2, { status: 200 });
+      }
+      if (url.includes('ajax_cia_marks.php?sem=3')) {
+        return new Response(ajaxSem1, { status: 200 });
+      }
+      return new Response('<html></html>', { status: 200 });
+    };
+
+    const client = new RovanPortalClient('https://jitsriperumbudur.org/studentlogin/', fakeFetch);
+    const result = await client.authenticateAndFetchProfile('22IT042', 'realpass', 'usr-ajax');
+    expect(result.payload.cia?.semesterRecords?.map((r) => r.semester)).toEqual([3, 2, 1]);
+    expect(result.payload.cia?.semesterRecords?.[1]?.subjects[0]?.subjectCode).toBe('CS3251');
+    expect(result.payload.cia?.semesterRecords?.[2]?.subjects[0]?.subjectCode).toBe('MA3151');
+  });
 });

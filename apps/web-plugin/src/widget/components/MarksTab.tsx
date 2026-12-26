@@ -368,8 +368,16 @@ export const MarksTab: React.FC<MarksTabProps> = ({ api }) => {
           {orderedSubjects.length === 0 ? (
             <div className="jit-card">
               <div className="jit-muted">
-                No {segment} records published on ROVAN for{' '}
+                No {segment} records available for{' '}
                 {selectedSemester ? `Semester ${selectedSemester}` : 'this filter'}.
+                {segment === 'CIA' && !cia?.semesterRecords && (
+                  <>
+                    {' '}
+                    Your cached portal snapshot only contains your latest semester so far — open{' '}
+                    <strong>Settings &amp; Sync</strong> and click <strong>Sync Portal Now</strong>{' '}
+                    (or sign out &amp; sign in once) to load all semesters from JIT ROVAN.
+                  </>
+                )}
               </div>
             </div>
           ) : (

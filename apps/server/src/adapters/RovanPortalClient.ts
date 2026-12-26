@@ -4,6 +4,7 @@ import {
   buildSyncPayloadFromPortalPages,
   extractHiddenInputs,
   extractRedirectTargetFromHtml,
+  parseSelectSemesterOptions,
 } from './rovanHtmlParser';
 
 export interface RovanLoginResult {
@@ -171,6 +172,44 @@ export class RovanPortalClient {
           collectedPages.push(subPage.html);
           if (relPath === 'personal.php') {
             profileSourceUrl = subPage.finalUrl;
+          }
+
+          // If exam.php (CIA/SEA) has multiple semester <option> values that were NOT pre-rendered
+          // as #show_int_<N>_dtl / #show_ext_<N>_dtl in the initial HTML, fetch them dynamically.
+          if (relPath.startsWith('exam.php')) {
+            const semOptions = parseSelectSemesterOptions(subPage.html);
+            const scriptUrlMatch = subPage.html.match(
+              /function\s+show_(?:int|ext|esa)_exam[\s\S]{0,600}?["']([a-zA-Z0-9_./-]+\.php\??[^"']*)["']/i
+            );
+            for (const opt of semOptions) {
+              const hasPreRendered =
+                new RegExp(`id\\s*=\\s*["']show_(?:int|ext|esa)_${opt.value}_dtl["']`, 'i').test(
+                  subPage.html
+                );
+              if (hasPreRendered) continue;
+
+              const candidateRelUrls = [
+                scriptUrlMatch?.[1] ? `${scriptUrlMatch[1]}${opt.value}` : null,
+                relPath.replace('&1&', `&${opt.value}&`),
+              ].filter((u): u is string => Boolean(u) && u !== relPath);
+
+              for (const cand of candidateRelUrls) {
+                try {
+                  const semUrl = new URL(cand, portalBaseUrl).toString();
+                  const semPage = await this.fetchWithCookies(semUrl, jar);
+                  if (
+                    semPage.status < 400 &&
+                    !semPage.finalUrl.includes('login.php') &&
+                    (semPage.html.includes('tbl_int') || semPage.html.includes('Course Code'))
+                  ) {
+                    collectedPages.push(`<!-- JIT_SEMESTER:${opt.semester} -->\n${semPage.html}`);
+                    break;
+                  }
+                } catch {
+                  // Ignore optional semester fetch failures
+                }
+              }
+            }
           }
         }
       } catch (err) {
