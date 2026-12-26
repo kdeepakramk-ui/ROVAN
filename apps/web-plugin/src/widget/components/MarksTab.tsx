@@ -292,30 +292,12 @@ export const MarksTab: React.FC<MarksTabProps> = ({ api }) => {
           )}
         </div>
 
-        {availableSemesters.length > 1 && (
-          <div className="jit-chips" style={{ marginTop: 10 }}>
-            <span className="jit-muted" style={{ alignSelf: 'center', marginRight: 2 }}>
-              Quick Sem:
-            </span>
-            {availableSemesters.map((sem) => (
-              <button
-                key={`sem-pill-${sem}`}
-                type="button"
-                className={`jit-chip ${selectedSemester === sem ? 'active' : ''}`}
-                onClick={() => setSelectedSemester(sem)}
-              >
-                Sem {sem}
-              </button>
-            ))}
-          </div>
-        )}
-
         <div
           style={{
             display: 'flex',
             flexWrap: 'wrap',
             gap: 10,
-            marginTop: 10,
+            marginTop: 12,
             alignItems: 'center',
           }}
         >
