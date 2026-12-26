@@ -8,11 +8,14 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { extractErrorMessage } from '../src/api/client';
 import { useAuth } from '../src/context/AuthContext';
+import { useTheme } from '../src/theme/ThemeContext';
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
+  const { mode, colors, toggleTheme } = useTheme();
   const [rollNumber, setRollNumber] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -31,46 +34,71 @@ export default function LoginScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.hero}>
-        <Text style={styles.brand}>JIT Campus+</Text>
-        <Text style={styles.subtitle}>
-          Jeppiaar Institute of Technology • Portable Portal Companion
+    <ScrollView contentContainerStyle={[styles.container, { backgroundColor: colors.bg }]}>
+      <View style={[styles.hero, { backgroundColor: colors.heroBg }]}>
+        <View style={styles.heroTopRow}>
+          <View style={styles.brandBadge}>
+            <Text style={styles.brandBadgeText}>JIT CAMPUS+</Text>
+          </View>
+          <TouchableOpacity style={styles.themePill} onPress={toggleTheme}>
+            <Ionicons
+              name={mode === 'dark' ? 'sunny-outline' : 'moon-outline'}
+              size={15}
+              color="#ffffff"
+            />
+            <Text style={styles.themePillText}>{mode === 'dark' ? 'Light' : 'Dark'}</Text>
+          </TouchableOpacity>
+        </View>
+        <Text style={styles.brand}>Student Portal Workspace</Text>
+        <Text style={[styles.subtitle, { color: colors.heroSub }]}>
+          Jeppiaar Institute of Technology • Live ROVAN Sync at 09:00 AM
         </Text>
       </View>
 
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>JIT Portal Sign In</Text>
-        <Text style={styles.helperText}>
-          Sign in with your existing college Roll No & Password.
+      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <Text style={[styles.cardTitle, { color: colors.text }]}>Sign In to Digital ID</Text>
+        <Text style={[styles.helperText, { color: colors.muted }]}>
+          Uses your official JIT ROVAN Roll No &amp; Password directly.
         </Text>
-        {error && <Text style={styles.errorText}>{error}</Text>}
+        {error && (
+          <Text style={[styles.errorText, { backgroundColor: colors.redBg, color: colors.redFg }]}>
+            {error}
+          </Text>
+        )}
 
         <TextInput
-          style={styles.input}
+          style={[
+            styles.input,
+            { backgroundColor: colors.subtle, borderColor: colors.border, color: colors.text },
+          ]}
           value={rollNumber}
           onChangeText={setRollNumber}
           autoCapitalize="characters"
-          placeholder="Roll No (e.g. 22IT014)"
+          placeholder="Roll No (e.g. 210625205084)"
+          placeholderTextColor={colors.muted}
         />
 
         <TextInput
-          style={styles.input}
+          style={[
+            styles.input,
+            { backgroundColor: colors.subtle, borderColor: colors.border, color: colors.text },
+          ]}
           value={password}
           onChangeText={setPassword}
           secureTextEntry
-          placeholder="Password"
+          placeholder="ROVAN Password"
+          placeholderTextColor={colors.muted}
         />
 
         <TouchableOpacity
-          style={styles.primaryBtn}
+          style={[styles.primaryBtn, { backgroundColor: colors.accent }]}
           disabled={submitting}
           onPress={handleLogin}
         >
           {submitting ? (
             <ActivityIndicator color="#ffffff" />
           ) : (
-            <Text style={styles.primaryBtnText}>Sign In</Text>
+            <Text style={styles.primaryBtnText}>Sign In &amp; Load Digital ID</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -82,54 +110,76 @@ const styles = StyleSheet.create({
   container: {
     flexGrow: 1,
     padding: 20,
-    backgroundColor: '#f8fafc',
     justifyContent: 'center',
     gap: 16,
   },
   hero: {
-    backgroundColor: '#0f172a',
-    borderRadius: 14,
-    padding: 20,
+    borderRadius: 18,
+    padding: 22,
+    gap: 6,
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  brandBadge: {
+    backgroundColor: 'rgba(20, 184, 166, 0.2)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  brandBadgeText: {
+    color: '#5eead4',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  themePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  themePillText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '700',
   },
   brand: {
     color: '#ffffff',
     fontSize: 22,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   subtitle: {
-    color: '#cbd5e1',
     fontSize: 13,
-    marginTop: 4,
   },
   card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-    padding: 16,
+    borderRadius: 16,
+    padding: 18,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    gap: 10,
+    gap: 12,
   },
   cardTitle: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '700',
-    color: '#0f172a',
   },
   helperText: {
     fontSize: 12,
-    color: '#64748b',
   },
   input: {
     borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 8,
+    borderRadius: 10,
     padding: 12,
     fontSize: 14,
-    backgroundColor: '#ffffff',
   },
   primaryBtn: {
-    backgroundColor: '#0f766e',
-    borderRadius: 8,
-    paddingVertical: 12,
+    borderRadius: 10,
+    paddingVertical: 13,
     alignItems: 'center',
   },
   primaryBtnText: {
@@ -138,10 +188,8 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   errorText: {
-    color: '#b91c1c',
-    backgroundColor: '#fef2f2',
-    padding: 8,
-    borderRadius: 6,
+    padding: 10,
+    borderRadius: 8,
     fontSize: 13,
   },
 });

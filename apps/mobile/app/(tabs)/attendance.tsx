@@ -15,9 +15,11 @@ import {
 } from '@jit-campus/shared';
 import { extractErrorMessage, mobileApi } from '../../src/api/client';
 import { useAuth } from '../../src/context/AuthContext';
+import { useTheme } from '../../src/theme/ThemeContext';
 
 export default function AttendanceOdScreen() {
   const { user } = useAuth();
+  const { colors } = useTheme();
   const [attendance, setAttendance] = useState<AttendanceRecord | null>(null);
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
   const [type, setType] = useState<LeaveType>('ON_DUTY');
@@ -67,22 +69,56 @@ export default function AttendanceOdScreen() {
     : null;
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      {error && <Text style={styles.error}>{error}</Text>}
-      {statusMsg && <Text style={styles.success}>{statusMsg}</Text>}
+    <ScrollView contentContainerStyle={[styles.container, { backgroundColor: colors.bg }]}>
+      {error && (
+        <Text style={[styles.error, { backgroundColor: colors.redBg, color: colors.redFg }]}>
+          {error}
+        </Text>
+      )}
+      {statusMsg && (
+        <Text style={[styles.success, { backgroundColor: colors.greenBg, color: colors.greenFg }]}>
+          {statusMsg}
+        </Text>
+      )}
 
       {margin && attendance && (
-        <View style={styles.card}>
-          <Text style={styles.title}>Overall Attendance: {margin.currentPercentage}%</Text>
-          <Text style={styles.muted}>
-            Auto-synced daily at 09:00 AM from JIT ROVAN ({attendance.overallAttended}/
-            {attendance.overallTotal} hrs)
-          </Text>
-          <Text style={styles.muted}>
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={styles.subjectRow}>
+            <Text style={[styles.title, { color: colors.text }]}>
+              Attendance • Sem {attendance.semester ?? 'null'}
+            </Text>
+            <Text
+              style={[
+                styles.statusBadge,
+                {
+                  backgroundColor: margin.isSafe ? colors.greenBg : colors.redBg,
+                  color: margin.isSafe ? colors.greenFg : colors.redFg,
+                },
+              ]}
+            >
+              {margin.currentPercentage}%
+            </Text>
+          </View>
+
+          <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+            <View
+              style={[
+                styles.progressFill,
+                {
+                  width: `${Math.min(100, margin.currentPercentage)}%`,
+                  backgroundColor: margin.isSafe ? colors.accent : colors.redFg,
+                },
+              ]}
+            />
+          </View>
+
+          <Text style={[styles.muted, { color: colors.muted }]}>
+            {attendance.overallAttended}/{attendance.overallTotal} hrs •{' '}
             {margin.isSafe
-              ? `Safe margin: can miss ${margin.canMissClasses} class(es) while staying >= 75%.`
-              : `Attend ${margin.classesNeeded} consecutive class(es) to reach 75%.`}
+              ? `Can safely miss ${margin.canMissClasses} class(es) (>= 75%).`
+              : `Need ${margin.classesNeeded} consecutive class(es) for 75%.`}
           </Text>
+
           {[...attendance.subjects]
             .sort((a, b) =>
               a.subjectCode.localeCompare(b.subjectCode, undefined, {
@@ -91,75 +127,125 @@ export default function AttendanceOdScreen() {
               })
             )
             .map((sub) => (
-              <View key={sub.subjectCode} style={styles.subjectRow}>
-                <Text style={styles.subjectText}>
-                  {sub.subjectCode} ({sub.attendedClasses}/{sub.totalClasses})
-                </Text>
-                <Text style={styles.subjectPct}>{sub.percentage}%</Text>
+              <View key={sub.subjectCode} style={[styles.subjectRow, styles.subjectDivider, { borderTopColor: colors.border }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.subjectText, { color: colors.text }]}>
+                    {sub.subjectCode} — {sub.subjectName}
+                  </Text>
+                  <Text style={[styles.muted, { color: colors.muted }]}>
+                    {sub.attendedClasses}/{sub.totalClasses} hrs
+                  </Text>
+                </View>
+                <Text style={[styles.subjectPct, { color: colors.accent }]}>{sub.percentage}%</Text>
               </View>
             ))}
         </View>
       )}
 
       {(user?.role === 'STUDENT' || user?.role === 'FACULTY') && (
-        <View style={styles.card}>
-          <Text style={styles.title}>Apply Leave / Hackathon OD</Text>
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Text style={[styles.title, { color: colors.text }]}>Apply Leave / Hackathon OD</Text>
           <View style={styles.typeRow}>
-            {(['ON_DUTY', 'MEDICAL', 'CASUAL'] as LeaveType[]).map((t) => (
-              <TouchableOpacity
-                key={t}
-                style={[styles.typeChip, type === t && styles.typeChipActive]}
-                onPress={() => setType(t)}
-              >
-                <Text style={[styles.typeText, type === t && styles.typeTextActive]}>{t}</Text>
-              </TouchableOpacity>
-            ))}
+            {(['ON_DUTY', 'MEDICAL', 'CASUAL'] as LeaveType[]).map((t) => {
+              const active = type === t;
+              return (
+                <TouchableOpacity
+                  key={t}
+                  style={[
+                    styles.typeChip,
+                    {
+                      backgroundColor: active ? colors.accent : colors.subtle,
+                      borderColor: active ? colors.accent : colors.border,
+                    },
+                  ]}
+                  onPress={() => setType(t)}
+                >
+                  <Text style={[styles.typeText, { color: active ? '#ffffff' : colors.textSecondary }]}>
+                    {t}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              { backgroundColor: colors.subtle, borderColor: colors.border, color: colors.text },
+            ]}
             value={startDate}
             onChangeText={setStartDate}
             placeholder="Start Date (YYYY-MM-DD)"
+            placeholderTextColor={colors.muted}
           />
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              { backgroundColor: colors.subtle, borderColor: colors.border, color: colors.text },
+            ]}
             value={endDate}
             onChangeText={setEndDate}
             placeholder="End Date (YYYY-MM-DD)"
+            placeholderTextColor={colors.muted}
           />
           {type === 'ON_DUTY' && (
             <TextInput
-              style={styles.input}
+              style={[
+                styles.input,
+                { backgroundColor: colors.subtle, borderColor: colors.border, color: colors.text },
+              ]}
               value={eventName}
               onChangeText={setEventName}
               placeholder="Event / Hackathon Name"
+              placeholderTextColor={colors.muted}
             />
           )}
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              { backgroundColor: colors.subtle, borderColor: colors.border, color: colors.text },
+            ]}
             value={reason}
             onChangeText={setReason}
             placeholder="Reason for Leave/OD"
+            placeholderTextColor={colors.muted}
             multiline
           />
-          <TouchableOpacity style={styles.primaryBtn} onPress={handleApplyLeave}>
+          <TouchableOpacity
+            style={[styles.primaryBtn, { backgroundColor: colors.accent }]}
+            onPress={handleApplyLeave}
+          >
             <Text style={styles.primaryBtnText}>Submit Request</Text>
           </TouchableOpacity>
         </View>
       )}
 
-      <Text style={styles.sectionTitle}>Leave &amp; OD Approval Tracker</Text>
+      <Text style={[styles.sectionTitle, { color: colors.text }]}>Leave &amp; OD Tracker</Text>
       {leaves.map((lv) => (
-        <View key={lv.id} style={styles.card}>
+        <View
+          key={lv.id}
+          style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+        >
           <View style={styles.subjectRow}>
-            <Text style={styles.title}>
+            <Text style={[styles.title, { color: colors.text }]}>
               {lv.type} • {lv.startDate}
             </Text>
-            <Text style={styles.statusBadge}>{lv.status}</Text>
+            <Text
+              style={[
+                styles.statusBadge,
+                {
+                  backgroundColor: lv.status === 'APPROVED' ? colors.greenBg : colors.amberBg,
+                  color: lv.status === 'APPROVED' ? colors.greenFg : colors.amberFg,
+                },
+              ]}
+            >
+              {lv.status}
+            </Text>
           </View>
-          {lv.eventName && <Text style={styles.muted}>Event: {lv.eventName}</Text>}
-          <Text>{lv.reason}</Text>
-          <Text style={styles.muted}>
+          {lv.eventName && (
+            <Text style={[styles.muted, { color: colors.textSecondary }]}>Event: {lv.eventName}</Text>
+          )}
+          <Text style={{ color: colors.textSecondary }}>{lv.reason}</Text>
+          <Text style={[styles.muted, { color: colors.muted }]}>
             {lv.approvals.map((a) => `${a.stage}: ${a.decision}`).join(' | ')}
           </Text>
         </View>
@@ -169,56 +255,49 @@ export default function AttendanceOdScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 12, backgroundColor: '#f8fafc', flexGrow: 1 },
+  container: { padding: 16, gap: 12, flexGrow: 1 },
   card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
+    borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
     gap: 8,
   },
-  title: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginTop: 4 },
-  muted: { fontSize: 12, color: '#64748b' },
+  title: { fontSize: 15, fontWeight: '700' },
+  sectionTitle: { fontSize: 16, fontWeight: '700', marginTop: 4 },
+  muted: { fontSize: 12 },
+  progressTrack: { height: 7, borderRadius: 999, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 999 },
   primaryBtn: {
-    backgroundColor: '#0f766e',
-    borderRadius: 8,
-    paddingVertical: 11,
+    borderRadius: 10,
+    paddingVertical: 12,
     alignItems: 'center',
   },
   primaryBtnText: { color: '#ffffff', fontWeight: '700', fontSize: 14 },
-  subjectRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  subjectText: { fontSize: 13, color: '#334155' },
-  subjectPct: { fontSize: 13, fontWeight: '700', color: '#0f766e' },
+  subjectRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  subjectDivider: { borderTopWidth: 1, paddingTop: 8 },
+  subjectText: { fontSize: 13, fontWeight: '600' },
+  subjectPct: { fontSize: 13, fontWeight: '800' },
   typeRow: { flexDirection: 'row', gap: 8 },
   typeChip: {
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 8,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
   },
-  typeChipActive: { backgroundColor: '#0f766e', borderColor: '#0f766e' },
-  typeText: { fontSize: 12, fontWeight: '600', color: '#334155' },
-  typeTextActive: { color: '#ffffff' },
+  typeText: { fontSize: 12, fontWeight: '600' },
   input: {
     borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 8,
+    borderRadius: 10,
     padding: 10,
     fontSize: 13,
-    backgroundColor: '#ffffff',
   },
   statusBadge: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#92400e',
-    backgroundColor: '#fef3c7',
     paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingVertical: 3,
     borderRadius: 999,
   },
-  error: { backgroundColor: '#fef2f2', color: '#b91c1c', padding: 10, borderRadius: 8 },
-  success: { backgroundColor: '#f0fdf4', color: '#166534', padding: 10, borderRadius: 8 },
+  error: { padding: 10, borderRadius: 10 },
+  success: { padding: 10, borderRadius: 10 },
 });

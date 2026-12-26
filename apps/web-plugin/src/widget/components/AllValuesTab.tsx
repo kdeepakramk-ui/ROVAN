@@ -103,13 +103,13 @@ export const AllValuesTab: React.FC<AllValuesTabProps> = ({ api, onRequireRelogi
   const showSection = (target: SectionFilter) => section === 'ALL' || section === target;
 
   return (
-    <div className="jit-form">
+    <div className="jit-form" style={{ gap: 14 }}>
       {isUnsyncedAfterRestart && (
         <div className="jit-error">
           <div>
-            Server has no live portal data in memory for this session yet (common after a server
-            restart). Sign out and sign in again with your <strong>jitsriperumbudur.org</strong>{' '}
-            Roll No &amp; Password to fetch fresh real values.
+            Server has no live portal data in memory for this session yet. Sign out and sign in
+            again with your <strong>jitsriperumbudur.org</strong> Roll No &amp; Password to fetch
+            fresh real values.
           </div>
           {onRequireRelogin && (
             <button
@@ -125,7 +125,7 @@ export const AllValuesTab: React.FC<AllValuesTabProps> = ({ api, onRequireRelogi
       )}
 
       <div className="jit-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
           <div>
             <h3 style={{ margin: 0 }}>Structured Portal Directory</h3>
             <div className="jit-muted">
@@ -133,20 +133,20 @@ export const AllValuesTab: React.FC<AllValuesTabProps> = ({ api, onRequireRelogi
             </div>
           </div>
           <button type="button" className="jit-btn jit-btn-secondary" onClick={handleCopyJson}>
-            {copied ? 'Copied!' : 'Copy JSON'}
+            {copied ? 'Copied JSON!' : 'Copy Raw JSON'}
           </button>
         </div>
 
         <input
           type="text"
           className="jit-input"
-          style={{ marginTop: 8 }}
+          style={{ marginTop: 10 }}
           placeholder="Search any field, subject code, mark, or notice..."
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
 
-        <div className="jit-chips" style={{ marginTop: 8 }}>
+        <div className="jit-chips" style={{ marginTop: 10 }}>
           {(
             [
               ['ALL', 'All Sections'],
@@ -169,35 +169,18 @@ export const AllValuesTab: React.FC<AllValuesTabProps> = ({ api, onRequireRelogi
         </div>
       </div>
 
-      {/* SECTION 1: PROFILE */}
       {showSection('PROFILE') && (
-        <div className="jit-form">
+        <div className="jit-bento-grid">
           {groupedProfile.map((group) => (
-            <div key={group.id} className="jit-card">
+            <div key={group.id} className="jit-card jit-col-6">
               <h3>
                 Profile • {group.title} ({group.rows.length})
               </h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 6 }}>
+              <div>
                 {group.rows.map((row) => (
-                  <div
-                    key={row.label}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      borderBottom: '1px solid #f1f5f9',
-                      paddingBottom: 4,
-                      gap: 8,
-                    }}
-                  >
+                  <div key={row.label} className="jit-kv-row">
                     <span className="jit-muted">{row.label}</span>
-                    <span
-                      style={{
-                        fontWeight: 600,
-                        textAlign: 'right',
-                        color: row.value === 'null' ? '#94a3b8' : '#0f172a',
-                        fontFamily: row.value === 'null' ? 'monospace' : 'inherit',
-                      }}
-                    >
+                    <span className={`jit-kv-val ${row.value === 'null' ? 'jit-kv-null' : ''}`}>
                       {row.value}
                     </span>
                   </div>
@@ -208,10 +191,9 @@ export const AllValuesTab: React.FC<AllValuesTabProps> = ({ api, onRequireRelogi
         </div>
       )}
 
-      {/* SECTION 2: ATTENDANCE */}
       {showSection('ATTENDANCE') && (
         <div className="jit-card" style={{ padding: 0, overflow: 'hidden' }}>
-          <div style={{ padding: '10px 12px', borderBottom: '1px solid #e2e8f0' }}>
+          <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--jit-border)' }}>
             <h3 style={{ margin: 0 }}>
               Attendance — Sem {data.attendance.semester ?? 'null'} ({data.attendance.overallPercentage}%)
             </h3>
@@ -221,7 +203,7 @@ export const AllValuesTab: React.FC<AllValuesTabProps> = ({ api, onRequireRelogi
           </div>
 
           {orderedAttendance.length === 0 ? (
-            <div className="jit-muted" style={{ padding: 12 }}>
+            <div className="jit-muted" style={{ padding: 14 }}>
               null
             </div>
           ) : (
@@ -255,17 +237,16 @@ export const AllValuesTab: React.FC<AllValuesTabProps> = ({ api, onRequireRelogi
         </div>
       )}
 
-      {/* SECTION 3: MARKS (CIA + SEA) */}
       {showSection('MARKS') && (
-        <div className="jit-form">
-          <div className="jit-card" style={{ padding: 0, overflow: 'hidden' }}>
-            <div style={{ padding: '10px 12px', borderBottom: '1px solid #e2e8f0' }}>
+        <div className="jit-bento-grid">
+          <div className="jit-card jit-col-12" style={{ padding: 0, overflow: 'hidden' }}>
+            <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--jit-border)' }}>
               <h3 style={{ margin: 0 }}>
                 CIA Internal Marks — Sem {data.cia.semester ?? 'null'} ({orderedCiaSubjects.length})
               </h3>
             </div>
             {orderedCiaSubjects.length === 0 ? (
-              <div className="jit-muted" style={{ padding: 12 }}>
+              <div className="jit-muted" style={{ padding: 14 }}>
                 null
               </div>
             ) : (
@@ -289,7 +270,7 @@ export const AllValuesTab: React.FC<AllValuesTabProps> = ({ api, onRequireRelogi
                               {s.subjectName}
                             </div>
                           </td>
-                          <td style={{ fontSize: 11, color: '#334155' }}>
+                          <td style={{ fontSize: 11.5, color: 'var(--jit-text-secondary)' }}>
                             {sortAssessments(s.assessments)
                               .map((a) => `${a.label}: ${a.scoredMarks}/${a.maxMarks}`)
                               .join(' · ')}
@@ -305,14 +286,14 @@ export const AllValuesTab: React.FC<AllValuesTabProps> = ({ api, onRequireRelogi
             )}
           </div>
 
-          <div className="jit-card" style={{ padding: 0, overflow: 'hidden' }}>
-            <div style={{ padding: '10px 12px', borderBottom: '1px solid #e2e8f0' }}>
+          <div className="jit-card jit-col-12" style={{ padding: 0, overflow: 'hidden' }}>
+            <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--jit-border)' }}>
               <h3 style={{ margin: 0 }}>
                 SEA End-Sem Marks — Sem {data.sea.semester ?? 'null'} ({orderedSeaSubjects.length})
               </h3>
             </div>
             {orderedSeaSubjects.length === 0 ? (
-              <div className="jit-muted" style={{ padding: 12 }}>
+              <div className="jit-muted" style={{ padding: 14 }}>
                 null
               </div>
             ) : (
@@ -350,7 +331,6 @@ export const AllValuesTab: React.FC<AllValuesTabProps> = ({ api, onRequireRelogi
         </div>
       )}
 
-      {/* SECTION 4: EXAM APPLICATIONS */}
       {showSection('EXAMS') && (
         <div className="jit-card">
           <h3>Exam Applications ({orderedApps.length})</h3>
@@ -389,7 +369,6 @@ export const AllValuesTab: React.FC<AllValuesTabProps> = ({ api, onRequireRelogi
         </div>
       )}
 
-      {/* SECTION 5: NOTICES */}
       {showSection('NOTICES') && (
         <div className="jit-card">
           <h3>Portal Notice Board ({orderedCirculars.length})</h3>
@@ -399,14 +378,11 @@ export const AllValuesTab: React.FC<AllValuesTabProps> = ({ api, onRequireRelogi
             orderedCirculars
               .filter((c) => matches(c.issuedBy, `${c.publishedAt} ${c.content}`))
               .map((c) => (
-                <div
-                  key={c.id}
-                  style={{ borderBottom: '1px solid #f1f5f9', padding: '6px 0' }}
-                >
+                <div key={c.id} style={{ borderBottom: '1px solid var(--jit-border)', padding: '8px 0' }}>
                   <div style={{ fontWeight: 700 }}>
                     {c.issuedBy} ({c.publishedAt})
                   </div>
-                  <div style={{ color: '#334155', marginTop: 2 }}>{c.content}</div>
+                  <div style={{ color: 'var(--jit-text-secondary)', marginTop: 3 }}>{c.content}</div>
                 </div>
               ))
           )}

@@ -94,83 +94,91 @@ export const MarksTab: React.FC<MarksTabProps> = ({ api }) => {
   }
 
   return (
-    <div className="jit-form">
+    <div className="jit-form" style={{ gap: 14 }}>
       {error && <div className="jit-error">{error}</div>}
 
-      {/* Segment Switcher */}
-      <div className="jit-card" style={{ padding: '10px 12px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <div>
-            <h3 style={{ margin: 0 }}>Marks &amp; Assessments</h3>
-            <div className="jit-muted">Structured semester marks, component splits &amp; exam apps</div>
+      {/* Top Controls Card */}
+      <div className="jit-card">
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+          }}
+        >
+          <div className="jit-chips">
+            <button
+              type="button"
+              className={`jit-chip ${segment === 'CIA' ? 'active' : ''}`}
+              onClick={() => setSegment('CIA')}
+            >
+              CIA Internals ({cia?.subjects.length ?? 0})
+            </button>
+            <button
+              type="button"
+              className={`jit-chip ${segment === 'SEA' ? 'active' : ''}`}
+              onClick={() => setSegment('SEA')}
+            >
+              SEA Grades ({sea?.subjects.length ?? 0})
+            </button>
+            <button
+              type="button"
+              className={`jit-chip ${segment === 'EXAMS' ? 'active' : ''}`}
+              onClick={() => setSegment('EXAMS')}
+            >
+              Exam Apps ({apps.length})
+            </button>
           </div>
+
           {activePerf?.semester && (
-            <span className="jit-badge jit-badge-blue">Sem {activePerf.semester}</span>
+            <span className="jit-badge jit-badge-teal">Semester {activePerf.semester}</span>
           )}
         </div>
 
-        <div className="jit-chips">
-          <button
-            type="button"
-            className={`jit-chip ${segment === 'CIA' ? 'active' : ''}`}
-            onClick={() => setSegment('CIA')}
-          >
-            CIA Internals ({cia?.subjects.length ?? 0})
-          </button>
-          <button
-            type="button"
-            className={`jit-chip ${segment === 'SEA' ? 'active' : ''}`}
-            onClick={() => setSegment('SEA')}
-          >
-            SEA Grades ({sea?.subjects.length ?? 0})
-          </button>
-          <button
-            type="button"
-            className={`jit-chip ${segment === 'EXAMS' ? 'active' : ''}`}
-            onClick={() => setSegment('EXAMS')}
-          >
-            Exam Apps ({apps.length})
-          </button>
-        </div>
-
-        <div className="jit-row" style={{ marginTop: 8, alignItems: 'center' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 10,
+            marginTop: 12,
+            alignItems: 'center',
+          }}
+        >
           <input
             type="text"
             className="jit-input"
-            placeholder="Filter by course code or subject..."
+            style={{ flex: 1, minWidth: 220 }}
+            placeholder="Filter by course code or subject name..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
+          {segment !== 'EXAMS' && (
+            <div className="jit-chips">
+              {(
+                [
+                  ['CODE', 'Code (A-Z)'],
+                  ['HIGHEST', 'Highest %'],
+                  ['LOWEST', 'Lowest %'],
+                ] as Array<[SortMode, string]>
+              ).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={`jit-chip ${sortMode === mode ? 'active' : ''}`}
+                  onClick={() => setSortMode(mode)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-
-        {segment !== 'EXAMS' && (
-          <div className="jit-chips" style={{ marginTop: 8 }}>
-            <span className="jit-muted" style={{ alignSelf: 'center', marginRight: 2 }}>
-              Order:
-            </span>
-            {(
-              [
-                ['CODE', 'Course Code'],
-                ['HIGHEST', 'Highest %'],
-                ['LOWEST', 'Lowest %'],
-              ] as Array<[SortMode, string]>
-            ).map(([mode, label]) => (
-              <button
-                key={mode}
-                type="button"
-                className={`jit-chip ${sortMode === mode ? 'active' : ''}`}
-                onClick={() => setSortMode(mode)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       {segment !== 'EXAMS' && (
         <>
-          {/* KPI Summary Strip */}
           {activePerf && activePerf.subjects.length > 0 && (
             <div className="jit-kpi-grid">
               <div className="jit-kpi-card">
@@ -200,30 +208,27 @@ export const MarksTab: React.FC<MarksTabProps> = ({ api }) => {
             </div>
           )}
 
-          {/* Structured Summary Matrix Table */}
           {orderedSubjects.length === 0 ? (
             <div className="jit-card">
-              <div className="jit-muted">
-                No {segment} marks available matching this filter.
-              </div>
+              <div className="jit-muted">No {segment} marks matching this filter.</div>
             </div>
           ) : (
             <>
               <div className="jit-card" style={{ padding: 0, overflow: 'hidden' }}>
                 <div
                   style={{
-                    padding: '10px 12px',
-                    borderBottom: '1px solid #e2e8f0',
+                    padding: '12px 16px',
+                    borderBottom: '1px solid var(--jit-border)',
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
                   }}
                 >
                   <strong style={{ fontSize: 13 }}>
-                    Subject Marks Overview ({orderedSubjects.length})
+                    Subject Marks Summary ({orderedSubjects.length})
                   </strong>
                   <span className="jit-muted" style={{ fontSize: 11 }}>
-                    Click any row to highlight breakdown
+                    Click a row to highlight its detailed card below
                   </span>
                 </div>
                 <div className="jit-table-wrap">
@@ -271,85 +276,90 @@ export const MarksTab: React.FC<MarksTabProps> = ({ api }) => {
                 </div>
               </div>
 
-              {/* Detailed Ordered Component Cards */}
-              {orderedSubjects.map((sub) => {
-                const pct = subjectPercentage(sub);
-                const sortedParts = sortAssessments(sub.assessments);
-                const isHighlighted = expandedCode === sub.subjectCode;
-                return (
-                  <div
-                    key={`card-${sub.subjectCode}`}
-                    className="jit-card"
-                    style={
-                      isHighlighted
-                        ? { borderColor: '#0f766e', boxShadow: '0 0 0 2px rgba(15,118,110,0.14)' }
-                        : undefined
-                    }
-                  >
+              <div className="jit-bento-grid">
+                {orderedSubjects.map((sub) => {
+                  const pct = subjectPercentage(sub);
+                  const sortedParts = sortAssessments(sub.assessments);
+                  const isHighlighted = expandedCode === sub.subjectCode;
+                  return (
                     <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'flex-start',
-                        gap: 8,
-                      }}
+                      key={`card-${sub.subjectCode}`}
+                      className="jit-card jit-col-6"
+                      style={
+                        isHighlighted
+                          ? {
+                              borderColor: 'var(--jit-accent)',
+                              boxShadow: '0 0 0 2px var(--jit-accent-soft)',
+                            }
+                          : undefined
+                      }
                     >
-                      <div>
-                        <div style={{ fontWeight: 700, color: '#0f172a' }}>
-                          {sub.subjectCode} — {sub.subjectName}
-                        </div>
-                        <div className="jit-muted" style={{ fontSize: 11 }}>
-                          Credits: {sub.credits} • Overall: {pct}%
-                        </div>
-                      </div>
-                      <span className={`jit-badge ${statusBadgeClass(sub.gradeStatus)}`}>
-                        {sub.totalScored} / {sub.totalMax}
-                      </span>
-                    </div>
-
-                    <div className="jit-progress" style={{ marginTop: 8 }}>
                       <div
-                        className="jit-progress-fill"
                         style={{
-                          width: `${Math.min(100, Math.max(0, pct))}%`,
-                          background: sub.gradeStatus === 'REAPPEAR' ? '#dc2626' : '#0f766e',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'flex-start',
+                          gap: 8,
                         }}
-                      />
-                    </div>
+                      >
+                        <div>
+                          <div style={{ fontWeight: 700 }}>
+                            {sub.subjectCode} — {sub.subjectName}
+                          </div>
+                          <div className="jit-muted" style={{ fontSize: 11 }}>
+                            Credits: {sub.credits} • Overall: {pct}%
+                          </div>
+                        </div>
+                        <span className={`jit-badge ${statusBadgeClass(sub.gradeStatus)}`}>
+                          {sub.totalScored} / {sub.totalMax}
+                        </span>
+                      </div>
 
-                    <div className="jit-table-wrap" style={{ marginTop: 8 }}>
-                      <table className="jit-table jit-table-compact">
-                        <thead>
-                          <tr>
-                            <th>Assessment Component</th>
-                            <th style={{ textAlign: 'right' }}>Scored</th>
-                            <th style={{ textAlign: 'right' }}>Max</th>
-                            <th style={{ textAlign: 'right' }}>%</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {sortedParts.map((part) => {
-                            const partPct =
-                              part.maxMarks > 0
-                                ? Math.round((part.scoredMarks / part.maxMarks) * 1000) / 10
-                                : 0;
-                            return (
-                              <tr key={part.label}>
-                                <td>{part.label}</td>
-                                <td style={{ textAlign: 'right', fontWeight: 600 }}>
-                                  {part.scoredMarks}
-                                </td>
-                                <td style={{ textAlign: 'right' }}>{part.maxMarks}</td>
-                                <td style={{ textAlign: 'right' }}>{partPct}%</td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
+                      <div className="jit-progress" style={{ marginTop: 10 }}>
+                        <div
+                          className="jit-progress-fill"
+                          style={{
+                            width: `${Math.min(100, Math.max(0, pct))}%`,
+                            background:
+                              sub.gradeStatus === 'REAPPEAR' ? '#ef4444' : 'var(--jit-accent)',
+                          }}
+                        />
+                      </div>
+
+                      <div className="jit-table-wrap" style={{ marginTop: 10 }}>
+                        <table className="jit-table jit-table-compact">
+                          <thead>
+                            <tr>
+                              <th>Component</th>
+                              <th style={{ textAlign: 'right' }}>Scored</th>
+                              <th style={{ textAlign: 'right' }}>Max</th>
+                              <th style={{ textAlign: 'right' }}>%</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {sortedParts.map((part) => {
+                              const partPct =
+                                part.maxMarks > 0
+                                  ? Math.round((part.scoredMarks / part.maxMarks) * 1000) / 10
+                                  : 0;
+                              return (
+                                <tr key={part.label}>
+                                  <td>{part.label}</td>
+                                  <td style={{ textAlign: 'right', fontWeight: 600 }}>
+                                    {part.scoredMarks}
+                                  </td>
+                                  <td style={{ textAlign: 'right' }}>{part.maxMarks}</td>
+                                  <td style={{ textAlign: 'right' }}>{partPct}%</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </>
           )}
         </>
